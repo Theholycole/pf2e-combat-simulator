@@ -36,6 +36,7 @@ import { afterStrikeItems } from "./triggered-items.js";
 import { championTriggered, demoralize, exaltedStrikes, heroesDefiance, lastStand, retributionAfter } from "./champion.js";
 import { luminanceStrikesBack } from "./luminance.js";
 import { canSpendHero, spendHeroPoint } from "./heroes.js";
+import { mythicDeathSave, mythicSlain } from "./mythic.js";
 
 // (On the grid, against an attacker: what stands between them — a creature, lesser cover; a wall's corner, standard — or the run's cover
 // for the side, the more.)
@@ -825,6 +826,12 @@ function strikeOnce(state, attacker, target, strike, { reaction = false, trigger
             log(state, `  ${target.name} uses ${downgrade.name} (flat ${flat} vs DC ${downgrade.dc})`);
             if (flat >= downgrade.dc) degree = SUCCESS;
         }
+    }
+    // (2026-12-02, Mythic Defenses, WoI pg. 168: a critical hit on it rerolled, the new result kept.)
+    if (degree === CRITICAL_SUCCESS && target.mythicDefenses) {
+        natural = roll();
+        degree = degreeOf(natural + modifier + bonus, ac + defence, natural);
+        log(state, `  ${target.name}'s Mythic Defenses: the critical hit rerolled (${natural + modifier + bonus})`);
     }
     // (Hero points, 2026-10-15 "when it matters": a missed Strike that would have dropped its target, rerolled — with the first point too,
     // unless the PC is below a third of its Hit Points and keeps its last for Heroic Recovery. Before, only with two points or more.)
@@ -2596,6 +2603,8 @@ function knockOut(state, target, { source, critical, nonlethal, overwhelming, ma
     releaseGrabs(state, target);
     releaseAllSwallowed(state, target, "is freed");
     target.hp.value = 0;
+    // (2026-12-02, a mythic foe slain: Mythic Points to the party's mythic PCs — mythic.js.)
+    if (target.kind !== "pc") mythicSlain(state, target, source);
     // (2026-11-24, a Heaven stand's mythic regeneration: a Mythic Point back, 3 at most, when it drops a foe.)
     if (source?.mythicRegen && source.side !== target.side && (source.mythicPoints ?? 0) < 3) {
         source.mythicPoints = (source.mythicPoints ?? 0) + 1;
@@ -2729,6 +2738,8 @@ export function increaseDying(state, c, amount) {
             applyHeal(state, c, Math.max(1, amount));
             return;
         }
+        // (2026-12-02, mythic: doomed +1 and stable at 0 HP instead of death, till doomed 4 — mythic.js.)
+        if (mythicDeathSave(state, c)) return;
         if (state.options.heroPoints && c.heroPoints > 0) {
             state.stats.heroPointsSpent += c.heroPoints;
             c.heroPoints = 0;

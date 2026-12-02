@@ -118,6 +118,8 @@ export function pc({ id, name, level, hpPerLevel, con, str = 0, ac, fort, ref, w
         str,
         ac,
         saves: { fortitude: level + fort + con + res, reflex: level + ref + dex + res, will: level + will + wis + res },
+        // (2026-12-02, mythic: each save's proficiency bonus alone — Rewrite Fate's mythic proficiency, 10 + level, is that much over it.)
+        saveProf: { fortitude: fort, reflex: ref, will },
         perception: level + perception + wis,
         skills,
         speed: 25, reach: 5, heroPoints: 1, shield: null,

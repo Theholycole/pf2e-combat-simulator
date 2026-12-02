@@ -2818,6 +2818,8 @@ function summarize(state) {
             // (2026-11-26, Cole: "sim them across four fights … in one day" — once-a-day pieces played per fight, for tools/stand-day.mjs.)
             ...(Number.isFinite(c.resistUses) ? { resistUsesLeft: c.resistUses } : {}),
             ...(c.saveCurseUsed ? { saveCurseUsed: true } : {}),
+            // (2026-12-02, mythic rework: the points and doom a day's next fight carries — tools/mythic-day.mjs.)
+            heroPoints: c.heroPoints ?? 0, mythicPoints: c.mythicPoints ?? 0, doomed: c.cond?.doomed ?? 0, mythicGained: c.mythicGained ?? 0, rewriteFates: c.rewriteFates ?? 0, mythicSaves: c.mythicDeathSaves ?? 0,
             ...(c.allySaveRerollsUsed ? { allySaveRerollsUsed: c.allySaveRerollsUsed } : {}),
             ...(c.deviation ? { deviation: { dc: c.deviation.dc, stage: c.deviation.stage, spent: c.deviation.spent, lasting: [...(c.deviation.lasting ?? [])] } } : {})
         })),

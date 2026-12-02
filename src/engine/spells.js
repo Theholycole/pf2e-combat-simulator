@@ -41,6 +41,7 @@ import { hexFamiliar } from "./familiars.js";
 import { forcedMove, forcedPath, gridAreaSets } from "./grid-fight.js";
 import { sightLine } from "./grid.js";
 import { canSpendHero, saveWorthReroll, spendHeroPoint, takesOut } from "./heroes.js";
+import { canRewriteFate, rewriteFateBonus, spendRewriteFate } from "./mythic.js";
 import { RUNE_LOANS } from "./runes.js";
 import { ownAttackModifier } from "./consumables.js";
 import { partImmunityChanges } from "./part-immunity.js";
@@ -3809,6 +3810,11 @@ function castPlanInner(state, caster, spell, targetIds, actions, { forcedDegree 
         const degree = DEGREE_NAMES.indexOf(result?.degree);
         if (forcedDegree !== null || degree < 0 || degree > 1) return null;
         const saver = SAVE_SLUGS.has(statistic) ? options?.actor : null;
+        // (2026-12-02, Rewrite Fate: a mythic PC's save, under the same "when it matters" rule, rerolled at mythic proficiency — mythic.js.)
+        if (saver?.id && saver !== caster && isActive(saver) && canRewriteFate(saver) && saveWorthReroll(saver, degree, outcomesFor(state, caster, spell, saver, actions)?.[degree])) {
+            spendRewriteFate(state, saver, statistic);
+            return adjusted(statistic, options, rolled(statistic, { ...options, modifier: (options?.modifier ?? 0) + rewriteFateBonus(saver, statistic) }));
+        }
         if (saver?.id && saver !== caster && isActive(saver) && canSpendHero(state, saver) && saveWorthReroll(saver, degree, outcomesFor(state, caster, spell, saver, actions)?.[degree])) {
             spendHeroPoint(state, saver, `its ${statistic} save`);
             return adjusted(statistic, options, rolled(statistic, options));
