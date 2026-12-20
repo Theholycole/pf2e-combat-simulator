@@ -85,6 +85,11 @@ test("Quickened Casting's class entry: by its slots (empty or spent), named for 
     assert.deepEqual(classEntry(actor(entry("a", "Arcane Prepared Spells", 6)), { "a:2:0": 1 }), { id: "a", maxSlot: 6 });
     assert.deepEqual(classEntry(actor(entry("a", "Arcane Spells", 6), entry("b", "Primal Spells", 3)), {}), { ambiguous: true });
     assert.equal(classEntry(actor(dedication), {}), null);
+    // (Live Batch 8 check: the iconics' "Staff of Fire" entry beside Ezren's prepared spells isn't a second class entry.)
+    const staffEntry = entry("st", "Staff of Fire", 1, { spontaneous: true });
+    const staffHolder = { class: { slug: "wizard" }, spellcasting: { regular: [entry("a", "Arcane Prepared Spells", 3), staffEntry] }, itemTypes: { weapon: [{ type: "weapon", name: "Staff of Fire", isMagical: true, system: { traits: { value: ["magical", "staff", "two-hand-d8"] } } }], equipment: [] } };
+    assert.deepEqual(classEntry(staffHolder, {}), { id: "a", maxSlot: 3 });
+    assert.deepEqual(classEntry({ ...staffHolder, itemTypes: { weapon: [], equipment: [] } }, {}), { ambiguous: true }, "an entry with no staff of its name still counts");
     const made = SHARED_FEATS["quickened-casting"](11, { id: "w1", maxSlot: 6, spellPools: { "w1:2:0": 1 } });
     assert.equal(made.builtins.quickenedCasting.maxRank, 4);
 });

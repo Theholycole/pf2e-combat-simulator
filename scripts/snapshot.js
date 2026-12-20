@@ -1711,7 +1711,11 @@ function joinedFields(first, second) {
 // class: { ambiguous: true }. None: null.
 export function classEntry(actor, spellPools) {
     const regular = [...(actor.spellcasting?.regular ?? actor.spellcasting?.contents ?? [])].filter((entry) => entry.isPrepared || entry.isSpontaneous || ["prepared", "spontaneous"].includes(entry.category ?? entry.system?.prepared?.value));
-    const own = regular.filter((entry) => !/dedication|archetype|multiclass/i.test(`${entry.name ?? ""} ${entry.id ?? ""}`));
+    // (Not an archetype's, nor a carried staff's entry of its own name — the iconics' "Staff of Fire", spontaneous slots for its charges: live
+    // Batch 8 check, Ezren's Quickened Casting read as ambiguous.)
+    const staves = new Set([...(actor.itemTypes?.weapon ?? []), ...(actor.itemTypes?.equipment ?? [])]
+        .filter((item) => isStaffItem({ type: item.type, traits: item.system?.traits?.value ?? [], magical: !!item.isMagical })).map((item) => String(item.name ?? "").trim().toLowerCase()));
+    const own = regular.filter((entry) => !/dedication|archetype|multiclass/i.test(`${entry.name ?? ""} ${entry.id ?? ""}`) && !staves.has(String(entry.name ?? "").trim().toLowerCase()));
     const slug = String(actor.class?.slug ?? "").toLowerCase();
     const named = slug ? own.filter((entry) => `${entry.name ?? ""} ${entry.id ?? ""} ${entry.system?.proficiency?.slug ?? ""}`.toLowerCase().includes(slug)) : [];
     const entry = named.length === 1 ? named[0] : own.length === 1 ? own[0] : null;
