@@ -9,7 +9,7 @@ import { gridStrides, placeArrival, pullSquare, regroup, setUpGrid } from "./gri
 import { parseDamage } from "../../../pf2e-resolution-core/src/index.js";
 import { applyDamage, castAnswers, creditPersistent, dealDamage, expectedHitDamage, interact, finishRegenerating, spellStops, strikeStops, takeCover, toppleObject, killCreature, leaveField, performRend, performStrike, provoke, raiseShield, recoveryCheck, releaseGrabs, stand, step, stride, turnEndAnswers, turnStartAnswers } from "./actions.js";
 import { featTriggers } from "./triggers.js";
-import { canReact, hasOwnEffect, spendReaction, chargeOn, chargeStrike, deltasFor, ducksFromCoverFire, grantAooAllies, multiStrikeOrder, fastHealingNow, isUndead, regenerating, rolledStrikes, strikeNamed, sweepActionIndex, withExtraDamage } from "./abilities.js";
+import { canReact, hasOwnEffect, spendReaction, chargeOn, chargeStrike, deltasFor, ducksFromCoverFire, grantAooAllies, multiStrikeOrder, fastHealingNow, isLiving, isUndead, regenerating, rolledStrikes, strikeNamed, sweepActionIndex, withExtraDamage } from "./abilities.js";
 import { adjustInstance, adjustPart, rollPersistent, rollStrikeDamage, strikeContext } from "./damage.js";
 import { MORALE_RULES, mergeMoraleRules } from "./morale-rules.js";
 import { checkCantAffect, defaultMoraleProfile, fleeingAtTurnStart, helpArrives, initMorale, moraleRecovery, partyAdvantage, processMorale, routReady } from "./morale.js";
@@ -866,7 +866,7 @@ function regenerateUp(state, c) {
 // (T4) Berserk: it attacks the nearest living creature, whichever side — one in its Melee (Berserk Slam when it has it), or it moves to one.
 function berserkTurn(state, c) {
     let guard = 0;
-    const living = (other) => other !== c && isActive(other) && !isUndead(other) && !(other.traits ?? []).includes("construct");
+    const living = (other) => other !== c && isActive(other) && isLiving(other);
     const pick = (list) => list[Math.floor(state.rng.next() * list.length)];
     while (c.actionsLeft > 0 && canAct(c) && guard++ < 8) {
         const near = state.list.filter((other) => living(other) && sameMelee(c, other));

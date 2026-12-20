@@ -326,6 +326,8 @@ export function adjustInstance(defender, type, amount, precision = false, contex
 // a hit), less the highest resistance (a critical-hits one up to the critical's extra damage).
 export function adjustPart(defender, instance, context = null) {
     const { type, amount, precision } = instance;
+    // (A creature that may choose not to take vitality damage — Grim Reaper's Void Healing — doesn't.)
+    if (type === "vitality" && defender.declinesVitality) return 0;
     if (type === "vitality" && !hasVoidHealing(defender)) return 0;
     if (type === "void" && hasVoidHealing(defender)) return 0;
     const immunities = (defender.immunities ?? []).filter((immunity) => !context?.unimmune?.has(immunity));

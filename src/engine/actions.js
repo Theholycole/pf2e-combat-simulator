@@ -1190,6 +1190,8 @@ function strikeOnce(state, attacker, target, strike, { reaction = false, trigger
     // Logged before the damage so consequences (Shield Block, going down) follow it.
     const line = state.log ? state.log.push("") - 1 : -1;
     // (H1: a hit aimed at one of a hydra's heads — on the head, not its body.)
+    // (Its temporary Hit Points before: damage they take is damage the hit deals — Energy Drain's "hits and deals damage".)
+    const tempBefore = Math.max(0, target.hp?.temp ?? 0);
     const dealt = headAimed ? strikeHead(state, attacker, target, instances, { adjustDamage, killCreature: kill }) : applyDamage(state, target, instances, {
         source: attacker,
         critical,
@@ -1240,7 +1242,7 @@ function strikeOnce(state, attacker, target, strike, { reaction = false, trigger
     // Grab, Knockdown and Push follow a hit (free ones at once, the others as the next action).
     // (2026-12-20, Astra's full review 9: a Strike's automatic riders — Death Strike, Energy Drain — go off on a reaction's hit and on a
     // hit that drops the target too; only follow-ups that take an action of the turn need an ordinary Strike and a target still up.)
-    if (target.status !== DEAD && target.status !== FLED) state.onStrikeHit?.(attacker, target, strike, degree, { reaction: Boolean(reaction), active: isActive(target) });
+    if (target.status !== DEAD && target.status !== FLED) state.onStrikeHit?.(attacker, target, strike, degree, { reaction: Boolean(reaction), active: isActive(target), damaged: dealt + Math.max(0, tempBefore - Math.max(0, target.hp?.temp ?? 0)) });
     // Blood Frenzy, Hungry Rage (B65): bleed damage it deals to a living creature, its named Strike's damage on one.
     if (dealt > 0 && isActive(attacker) && !["undead", "construct"].some((trait) => (target.traits ?? []).includes(trait))) {
         const bleeds = instances.some((instance) => instance.type === "bleed" && instance.amount > 0);

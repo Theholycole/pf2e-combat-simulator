@@ -13,6 +13,7 @@ const { markParts, toggleWays } = await import("../../src/engine/toggles.js");
 const { effectModel, iwrException } = await import("../../src/engine/effects.js");
 const { SUMMON_LEVELS } = await import("../../src/engine/summons.js");
 const { immunityExceptions } = await import("../../src/engine/immunities.js");
+const { creatureChoices, markDamagingRiders } = await import("../../src/engine/creature-choices.js");
 const { asReserve, bestOption, bestPick, reserveCount } = await import("../../src/engine/summons.js");
 const { eliteAdjust, weakAdjust } = await import("../../src/engine/adjust.js");
 const { strikeIwr, versatileTypes } = await import("../../src/engine/damage.js");
@@ -253,6 +254,8 @@ export function combatant(npc) {
         spells.push({ name: plan.source.name, plan, castRank: 1, pool: null, kind: "basic" });
     }
     const hp = system.attributes.hp.max;
+    // (Energy Drain's "hits and deals damage": a damaging hit, as the live snapshot.)
+    markDamagingRiders(spells, npc.items.filter((entry) => entry.type === "action"));
     return {
         id: "monster",
         name: npc.name,
@@ -266,6 +269,8 @@ export function combatant(npc) {
         ac: system.attributes.ac.value,
         // (B302: PF2e takes a creature's Hardness off all its damage.)
         hardness: system.attributes.hardness?.value ?? 0,
+        // (Grim Reaper's Void Healing and Death's Grace choices, as the live snapshot.)
+        ...creatureChoices(npc.items.filter((entry) => entry.type === "action")),
         spellPools: { ...Object.fromEntries(spells.filter((spell) => spell.pool).map((spell) => [spell.pool, 1])), ...frequencyUses, ...bombStock },
         saves: { fortitude: system.saves.fortitude.value, reflex: system.saves.reflex.value, will: system.saves.will.value },
         perception: system.perception?.mod ?? 0,

@@ -16,6 +16,7 @@ import { markParts, toggleWays } from "../src/engine/toggles.js";
 import { zoneSpell } from "../src/engine/zones.js";
 import { strikeIwr, versatileTypes } from "../src/engine/damage.js";
 import { immunityExceptions } from "../src/engine/immunities.js";
+import { creatureChoices, markDamagingRiders } from "../src/engine/creature-choices.js";
 import { MAP_KINDS, readMapFeet, readRegionFeet, readSceneGrid, regionToRegions, roundsHeld } from "./map.js";
 import { hazardSpec } from "./hazards.js";
 import { asReserve, bestOption, bestPick, reserveCount, spellSummonEntry, summonEntries as spellSummons } from "../src/engine/summons.js";
@@ -1856,8 +1857,10 @@ export async function readActor(actor, { id, name, fresh = false } = {}) {
         immunities: (actor.attributes?.immunities ?? []).map((entry) => entry.type),
         ...immunityExceptions(actor.attributes?.immunities),
         voidHealing: !!(actor.system?.attributes?.hp?.negativeHealing ?? actor.attributes?.hp?.negativeHealing),
+        // (Grim Reaper's Void Healing and Death's Grace choices; Energy Drain's damaging hit.)
+        ...(kind === "pc" ? {} : creatureChoices(actor.itemTypes?.action ?? [])),
         strikes,
-        spells,
+        spells: kind === "pc" ? spells : markDamagingRiders(spells, actor.itemTypes?.action ?? []),
         spellPools: { ...spellPools, ...(abilities.pools ?? {}) },
         conditions,
         gaps

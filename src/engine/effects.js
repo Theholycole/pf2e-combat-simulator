@@ -918,7 +918,8 @@ export function strikeRollOptions(attacker, strike, target, context) {
     }
     for (const trait of target?.traits ?? []) options.add(`target:trait:${trait}`);
     // (2026-11-05: its mode of being, as PF2e's "target:mode:undead" — Undead Slayer's —: undead, else living unless a construct.)
-    if (target) options.add((target.traits ?? []).includes("undead") ? "target:mode:undead" : (target.traits ?? []).includes("construct") ? "target:mode:construct" : "target:mode:living");
+    // (One that may choose not to count as undead — Death's Grace — neither undead nor living to an effect that picks them out.)
+    if (target && !target.undeadChoice) options.add((target.traits ?? []).includes("undead") ? "target:mode:undead" : (target.traits ?? []).includes("construct") ? "target:mode:construct" : "target:mode:living");
     // (The Strike's damage dice, for a bonus per weapon die.)
     options.weaponDice = Number(strike?.damage?.[0]?.dice) || 1;
     for (const [slug, held] of Object.entries(target?.cond ?? {})) if (held) options.add(`target:condition:${slug === "offGuard" ? "off-guard" : slug}`);

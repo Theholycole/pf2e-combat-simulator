@@ -23,7 +23,7 @@ import { counterables, counterChance, counterRank, counterReaches, counterRoll }
 import { applyNoteState, noteState, noteStateWorth, spellLocked } from "./note-states.js";
 import { allyStrike } from "./commander.js";
 import { fearTriggers } from "./triggers.js";
-import { canReact, isBravado, isUndead, levelDC, saveBonusAgainst, sizeRank, spendReaction, strikeNamed } from "./abilities.js";
+import { canReact, isBravado, isLiving, isUndead, levelDC, saveBonusAgainst, sizeRank, spendReaction, strikeNamed } from "./abilities.js";
 import { adjustedSaveDegree, adjustedSaveOdds, frightenedAfter, offGuardFrom } from "./passives.js";
 import { effectImmunity, immuneToCondition } from "./immunities.js";
 import { elementalAnswers, hydraScaled, troopIgnores, troopSegmentLost } from "./creature-rules.js";
@@ -3397,7 +3397,7 @@ export function castPlan(state, caster, spell, targetIds, actions, options = {})
         // (2026-11-07, Tree of Duality's Cleansing Pollen: each living ally about the tree — taken as about the kineticist — regains its d4s.)
         if (spell.allyHeal) {
             for (const ally of state.list) {
-                if (ally.side !== caster.side || ally.status !== ACTIVE || ally.kind === "object" || isUndead(ally) || ally.hp.value >= ally.hp.max || (ally !== caster && !sameMelee(ally, caster) && (ally.band === "far") !== (caster.band === "far"))) continue;
+                if (ally.side !== caster.side || ally.status !== ACTIVE || ally.kind === "object" || !isLiving(ally) || ally.hp.value >= ally.hp.max || (ally !== caster && !sameMelee(ally, caster) && (ally.band === "far") !== (caster.band === "far"))) continue;
                 const healed = Math.min(ally.hp.max - ally.hp.value, rollCount(state, spell.allyHeal));
                 ally.hp.value += healed;
                 log(state, `  ${ally.name} regains ${healed} HP (${spell.name})`);
@@ -3983,7 +3983,7 @@ export function rollCount(state, formula) {
 
 // After a Strike hits: riders its Strike lists (Grab, Knockdown, Push). Free
 // ones (Improved Grab) happen at once; the others can be the creature's next action.
-export function triggerRiders(state, attacker, target, strike, degree = SUCCESS, { reaction = false, active = isActive(target) } = {}) {
+export function triggerRiders(state, attacker, target, strike, degree = SUCCESS, { reaction = false, active = isActive(target), damaged = null } = {}) {
     // (A next action — not off a reaction or at a creature no longer up; a free automatic one, either way. Batch 11 spec 6: read again
     // before each rider — an earlier one may have dropped or killed it — and a paid follow-up readied for it dropped once it's down.)
     let nextAction = !reaction && active;
@@ -4032,8 +4032,10 @@ export function triggerRiders(state, attacker, target, strike, degree = SUCCESS,
         // (U4: a poison on the weapon, as long as doses are left.)
         if (spell.kind === "item" && !poolReady(attacker, spell)) continue;
         // (U22: a bomb's rider only for some creatures — undead and void-healing ones, or the living; another, none.)
-        if (spell.riderOnly && !(spell.riderOnly === "void-healing" ? isUndead(target) : spell.riderOnly === "living" ? !isUndead(target) && !(target.traits ?? []).includes("construct") : false)) continue;
+        if (spell.riderOnly && !(spell.riderOnly === "void-healing" ? isUndead(target) : spell.riderOnly === "living" ? isLiving(target) : false)) continue;
         if (!(trigger.on ?? ["success", "criticalSuccess"]).includes(DEGREE_NAMES[degree])) continue;
+        // (One that needs the hit to deal damage — Energy Drain's —: none when its resistance took it all; temporary Hit Points taking it counts.)
+        if (trigger.damaging && damaged != null && !(damaged > 0)) continue;
         // (Its results by the Strike's degree, "Enfeebled 1 (or Enfeebled 2 on a critical hit)": that degree, B66.)
         const byStrike = spell.plan?.resolution?.check?.statistic === "strike";
         // (At a creature the hit just dropped too — B316's evenDown.)

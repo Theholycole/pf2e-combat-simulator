@@ -4,7 +4,7 @@
 // reservoir heals a living ally in the light, or harms an undead there, by its whole value. Its light is the caster's bright 30 feet: its
 // Melee and its band, not the far one.
 import { isActive, hpFraction } from "./combatant.js";
-import { isUndead } from "./abilities.js";
+import { isLiving, isUndead } from "./abilities.js";
 import { sameMelee } from "./space.js";
 import { log } from "./log.js";
 
@@ -37,7 +37,7 @@ export function dismissLuminance(state, c, target, { applyHeal, applyDamage }) {
     const value = c.luminance.value;
     c.luminance = null;
     log(state, `  ${c.name} Dismisses ${c.vitalLuminance.name} into ${target.name}`);
-    if (isUndead(target)) applyDamage(state, target, [{ type: "vitality", amount: value, persistent: false, precision: false }], { source: c, spell: { rank: 10, targeted: true } });
+    if (!isLiving(target)) applyDamage(state, target, [{ type: "vitality", amount: value, persistent: false, precision: false }], { source: c, spell: { rank: 10, targeted: true } });
     else applyHeal(state, target, value);
 }
 
@@ -58,7 +58,7 @@ export function luminanceTarget(state, c, value, targetValue) {
     let best = null;
     for (const other of state.list) {
         if (!inLight(c, other)) continue;
-        if (other.side === c.side && !isUndead(other) && (other.status === "active" || (other.status === "down" && other.kind === "pc"))) {
+        if (other.side === c.side && isLiving(other) && (other.status === "active" || (other.status === "down" && other.kind === "pc"))) {
             const missing = Math.max(0, other.hp.max - Math.max(0, other.hp.value));
             if (missing <= 0) continue;
             const urgency = other.status !== "active" ? 3 : 2.5 * (1 - hpFraction(other)) ** 1.5;

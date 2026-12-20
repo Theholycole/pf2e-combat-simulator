@@ -736,7 +736,7 @@ READERS["lantern-aura"] = (ctx) => {
         const odds = degreeDistribution(saveModifier(foe, aura.statistic ?? "will"), Number(ctx.entry.dc) || 10);
         const [critFail, fail, success, critical] = odds;
         let worth = (critical * rowWorth(rows.criticalSuccess) + success * rowWorth(rows.success) + fail * rowWorth(rows.failure) + critFail * rowWorth(rows.criticalFailure ?? rows.failure)) * lasts;
-        if (undead && (foe.traits ?? []).includes("undead")) worth += (critFail + fail) * conditionWorth(undead.condition, Number(undead.value) || 1, null) * lasts;
+        if (undead && (foe.traits ?? []).includes("undead") && !foe.undeadChoice) worth += (critFail + fail) * conditionWorth(undead.condition, Number(undead.value) || 1, null) * lasts;
         if (blocks || slows) {
             const ranged = (foe.strikes ?? []).some((strike) => !strike.melee) ? 1 / 3 : 1;
             const held = blocks ? approachLoss(foe, { inside: radius, held: { start: 1, escape: [1, 0, 0, 0] } }, lasts).worth : 0;
@@ -1518,7 +1518,7 @@ READERS["temp-hp"] = (ctx) => {
     // (Not with one foe alone: its fall ends the fight.)
     const foe = ctx.enemies.length > 1 ? ctx.enemies[0] : null;
     if (!foe) return null;
-    const undead = (foe.traits ?? []).includes("undead") && call.doubleIfUndead;
+    const undead = (foe.traits ?? []).includes("undead") && !foe.undeadChoice && call.doubleIfUndead;
     return { entries: healEntries([ctx.caster], ((Number(foe.level) || 0) + 4) * (undead ? 2 : 1)), targets: 1 };
 };
 

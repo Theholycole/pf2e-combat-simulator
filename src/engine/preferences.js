@@ -29,7 +29,7 @@ export function namedTypes(monster) {
         for (const exception of entry?.exceptions ?? []) out.add(typeof exception === "string" ? exception : exception?.type);
     }
     for (const type of monster?.regeneration?.deactivatedBy ?? []) out.add(type);
-    if ((monster?.traits ?? []).includes("undead")) out.add("vitality");
+    if ((monster?.traits ?? []).includes("undead") && !monster.declinesVitality) out.add("vitality");
     out.delete(undefined);
     return out;
 }

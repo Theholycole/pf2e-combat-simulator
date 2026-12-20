@@ -867,8 +867,16 @@ export function saveBonusAgainst(c, save, spell) {
     return untyped + [...best.values()].reduce((sum, value) => sum + value, 0);
 }
 
+// (Whether it counts as undead for an effect that treats undead differently. One that may choose — Grim Reaper's Death's Grace — doesn't:
+// the effects played here that pick out undead harm them.)
 export function isUndead(c) {
+    if (c.undeadChoice) return false;
     return (c.traits ?? []).includes("undead") || !!c.voidHealing;
+}
+
+// (Whether it's a living creature: not undead, a construct or void-healing — and never one that may only choose not to count as undead.)
+export function isLiving(c) {
+    return !c.undeadChoice && !(c.traits ?? []).some((trait) => trait === "undead" || trait === "construct") && !c.voidHealing;
 }
 
 // Whether an extra-damage ability applies to this hit. offGuard: the target is
@@ -883,7 +891,7 @@ export function extraApplies(extra, target, { offGuard, packAllies, attacker = n
         case "pack":
             return packAllies >= 2;
         case "living":
-            return !isUndead(target) && !(target.traits ?? []).includes("construct");
+            return isLiving(target);
         case "undead":
             return isUndead(target);
         case "frightened":
