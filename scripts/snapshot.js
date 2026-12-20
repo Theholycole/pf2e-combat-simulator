@@ -20,6 +20,7 @@ import { MAP_KINDS, readMapFeet, readRegionFeet, readSceneGrid, regionToRegions,
 import { hazardSpec } from "./hazards.js";
 import { asReserve, bestOption, bestPick, reserveCount, spellSummonEntry, summonEntries as spellSummons } from "../src/engine/summons.js";
 import { HEX_FAMILIARS } from "../src/engine/familiars.js";
+import { SHARED_FEATS, playsShared } from "../src/engine/feat-builtins.js";
 
 export const MODULE_ID = "pf2e-combat-simulator";
 
@@ -1141,7 +1142,8 @@ async function readSpells(actor, gaps, { fresh = false, castSpells = new Set() }
                 }
                 const castRank = active.castRank ?? (spell.isCantrip || spell.isFocusSpell ? cantripRank : groupRank);
                 // (L5: a coven's spells, castable only with the coven.)
-                const extra = { ...from, ...(pool && pool === chargePool ? { poolCost: castRank } : {}) };
+                // (entryId: the spellcasting entry it's from — Quickened Casting's own cantrips, src/engine/planner.js quickenable.)
+                const extra = { ...from, entryId: entry.id, ...(pool && pool === chargePool ? { poolCost: castRank } : {}) };
                 listed.push({ spell, name: spell.name, castRank, dc, attack, pool, tradition: entry.tradition ?? entry.system?.tradition?.value ?? null, ...(/\bcoven\b/i.test(entry.name ?? "") ? { coven: true } : {}), extra });
             }
         }
@@ -1702,6 +1704,17 @@ function joinedFields(first, second) {
     return out;
 }
 
+// The spellcasting entry whose slots are its class's: of those with rank slots ("<entry>:<rank>:<n>", "<entry>:<rank>"), the one with the highest.
+function classSlotPrefix(spellPools) {
+    let best = null;
+    for (const key of Object.keys(spellPools ?? {})) {
+        const [prefix, rank] = key.split(":");
+        if (!/^\d+$/.test(rank ?? "") || key.split(":").length > 3 || ["charges", "focus", "overcharge"].includes(prefix)) continue;
+        if (!best || Number(rank) > best.rank) best = { prefix, rank: Number(rank) };
+    }
+    return best?.prefix ?? null;
+}
+
 export function actorKind(actor) {
     if (actor.type === "character") return "pc";
     if (actor.type === "hazard") return "hazard";
@@ -1848,6 +1861,20 @@ export async function readActor(actor, { id, name, fresh = false } = {}) {
     if (spec.hpRules?.length) {
         const sources = new Set(spec.hpRules.map((rule) => rule.source));
         spec.resistances = spec.resistances.filter((entry) => !sources.has(entry.source));
+    }
+    // (2026-12-20, Astra's feat-parity review: feats the engine plays by builtin that the feat module leaves unplayed — Quickened Casting,
+    // Defensive Recovery, Boundless Reprisals —, read as the feat tools read them, src/engine/feat-builtins.js. One already played isn't added.)
+    for (const item of actor.itemTypes?.feat ?? []) {
+        const make = SHARED_FEATS[item.slug];
+        if (!make || playsShared(spec, item.slug)) continue;
+        const made = make(actor.level ?? 1, { id: classSlotPrefix(spec.spellPools), spellPools: spec.spellPools, reactions: spec.reactions, interceptAttack: spec.interceptAttack });
+        // (Nothing it can use it with — no reaction it names, no class slots —: named as a gap, not left out silently.)
+        if (!made) {
+            if (!spec.gaps.some((gap) => gap.name === item.name)) spec.gaps.push({ kind: "passive ability", name: item.name });
+            continue;
+        }
+        for (const [field, value] of Object.entries(made.builtins)) spec[field] = Array.isArray(value) ? [...(spec[field] ?? []), ...value] : value;
+        spec.gaps = spec.gaps.filter((gap) => gap.name !== item.name);
     }
     // (I4: the roll options its predicated Fast Healing or regeneration names that are on now — a toggle the GM set, a form it's in.)
     const named = predicateOptions([...(spec.fastHealingWhen ?? []).map((entry) => entry.when), spec.regeneration?.when ?? []]);

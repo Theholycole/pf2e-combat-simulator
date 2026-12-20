@@ -14,6 +14,7 @@ import { createHash } from "node:crypto";
 
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { optionalSibling, requireSibling, siblingRoot } from "./siblings.mjs";
+import { SHARED_FEATS } from "../../src/engine/feat-builtins.js";
 // (Each module's folder: FEAT_MODULE, ITEM_MODULE, KINETICIST_MODULE … if set, else beside the simulator's — siblings.mjs. As URLs ending in "/".)
 const rootURL = (root) => (root ? new URL(`${pathToFileURL(root).href.replace(/\/?$/, "/")}`) : null);
 const SIBLING_KIND = { "pf2e-automatic-kineticist-resolution": "kineticist", "pf2e-automatic-item-resolution": "item", "pf2e-automatic-feat-resolution": "feat" };
@@ -2064,15 +2065,7 @@ const HAND = {
     // target its own pick.)
     "smite": (level) => ({ builtins: {}, plans: [{ builtin: "self-effect", actions: 1, stance: false, damage: [`${level >= 13 ? 4 : 3}[untyped]`], model: { rounds: 1 } }], played: "+3 damage on its Strikes for a round (1 action)" }),
     // (A spell at least two ranks under its highest slot, or a cantrip, an action fewer, once a fight — the engine's Quickened Casting, B72.)
-    // (2026-12-20, Astra's feat-parity review: two ranks under the host's own highest slot — its class's slot pools, "<id>:<rank>:<n>" —,
-    // not its level's; its class's slotted spells and cantrips only, not items' or innate ones.)
-    "quickened-casting": (_level, host) => {
-        const id = host?.id;
-        const ranks = Object.keys(host?.spellPools ?? {}).map((key) => new RegExp(`^${String(id).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}:(\\d+):\\d+$`).exec(key)?.[1]).filter(Boolean).map(Number);
-        if (!id || !ranks.length) return null;
-        const maxRank = Math.max(0, Math.max(...ranks) - 2);
-        return { builtins: { quickenedCasting: { name: "Quickened Casting", maxRank, pool: id } }, played: `Quickened Casting: a cantrip or a spell of rank ${maxRank} or lower (once a fight)` };
-    },
+    "quickened-casting": SHARED_FEATS["quickened-casting"],
     // (A DC 15 flat check against a reaction's disruption, B55.)
     "steady-spellcasting": () => ({ builtins: { steadySpellcasting: 15 }, played: "a DC 15 flat check against disruption" }),
     // (A critical hit that deals damage: the target frightened 1.)
@@ -2786,7 +2779,7 @@ const HAND = {
     // (2026-11-06, the cleric's Heal spellshapes, an action before each single-target Heal or Harm on an ally — fight.js healShapes.)
     // (2026-11-07, Fast Channel: Heal's 3-action version — its 30-foot emanation — for 2 actions; planner.js fastFits.)
     "fast-channel": () => ({ builtins: { fastChannel: true }, played: "Heal's 3-action version for 2 actions" }),
-    "defensive-recovery": () => ({ builtins: { healShapes: [{ name: "Defensive Recovery", kind: "defensive" }] }, played: "an action before each single-target Heal on an ally: +2 status to its AC and saves for a round" }),
+    "defensive-recovery": SHARED_FEATS["defensive-recovery"],
     // (2026-11-08: Divine Infusion — the healed ally's Strikes 1d6 more (taken as +3) till the end of its next turn; Heroic Recovery — +1
     // status to its attacks and damage (and +5 feet, not played) till then; Echoing Channel — another hurt ally not far off gets the 1-action
     // Heal too, a d8 a rank.)
@@ -2950,11 +2943,7 @@ const HAND = {
     "tactical-reflexes": (_level, host) => (host?.reactions?.aoo ? { builtins: { spareReactions: [{ names: ["reactive strike"], count: 1 }] }, played: "a second reaction each round, for Reactive Strike" } : null),
     // (A second reaction each round, for Shield Block only.)
     // (2026-11-05, Boundless Reprisals: a reaction at each enemy's turn for its fighter or guardian reactions.)
-    "boundless-reprisals": (_level, host) => {
-        const names = [...(host?.reactions?.aoo ? ["reactive strike"] : []), ...(host?.reactions?.shieldBlock ? ["shield block"] : []), ...(host?.interceptAttack ? ["intercept attack"] : [])];
-        // (2026-12-20, Astra's feat-parity review: one at the start of each enemy's turn, usable in that turn only — fight.js startTurn.)
-        return names.length ? { builtins: { spareReactions: [{ names, count: 1, perEnemyTurn: true }] }, played: `a reaction at each enemy's turn, for ${names.join(", ")}` } : null;
-    },
+    "boundless-reprisals": SHARED_FEATS["boundless-reprisals"],
     "quick-shield-block": (_level, host) => (host?.reactions?.shieldBlock ? { builtins: { spareReactions: [{ names: ["shield block"], count: 1 }] }, played: "a second reaction each round, for Shield Block" } : null),
     // (A Reactive Strike's hit leaves its target off-guard until the start of the PC's next turn.)
     "disorienting-opening": (_level, host) => (host?.reactions?.aoo ? { builtins: { strikeExtras: [{ when: "hit", reaction: true, condition: { slug: "off-guard", duration: { mode: "fixed", value: 1, unit: "rounds" } }, source: "Disorienting Opening" }] }, played: "off-guard after its Reactive Strike hits (always on)" } : null),

@@ -86,8 +86,10 @@ const BAND_CODES = Object.freeze({ engaged: 0, near: 1, far: 2, gone: 3 });
 export function quickenable(quickened, spell) {
     const cantrip = (spell.plan?.traits ?? []).includes("cantrip");
     if (quickened.pool) {
-        if (cantrip) return spell.pool == null && !spell.item;
-        if (!(typeof spell.pool === "string" && new RegExp(`^${quickened.pool.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}:\\d+:\\d+$`).test(spell.pool))) return false;
+        // (A cantrip of its own: the snapshot names the entry it's from; the party builder's have no pool.)
+        if (cantrip) return spell.entryId ? spell.entryId === quickened.pool : spell.pool == null && !spell.item;
+        const parts = typeof spell.pool === "string" ? spell.pool.split(":") : [];
+        if (!(parts[0] === quickened.pool && /^\d+$/.test(parts[1] ?? "") && parts.length <= 3 && (parts.length < 3 || /^\d+$/.test(parts[2])))) return false;
     } else if (cantrip) return true;
     return quickened.maxRank == null || (spell.castRank ?? 1) <= quickened.maxRank;
 }

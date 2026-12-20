@@ -52,3 +52,16 @@ test("Quickened Casting: its class's cantrips and slotted spells up to its rank,
     // (No pool named — a monster's or an older snapshot's —: by rank alone, as before.)
     assert.equal(quickenable({ maxRank: 2 }, { castRank: 2, pool: "x", plan: {} }), true);
 });
+
+import { SHARED_FEATS, playsShared, slotRanks } from "../src/engine/feat-builtins.js";
+
+test("shared feat builtins: the snapshot's slot pools (prepared and spontaneous) and the party's both read; nothing to use them with is null", () => {
+    assert.deepEqual(slotRanks({ "abc:1:0": 1, "abc:4:2": 1, "abc:font": 5, "abc:spellid": 1, "xyz:9:0": 1 }, "abc").sort(), [1, 4]);
+    assert.deepEqual(slotRanks({ "sp:3": 4, "sp:6": 3 }, "sp").sort(), [3, 6]);
+    assert.equal(SHARED_FEATS["quickened-casting"](12, { id: "sp", spellPools: { "sp:6": 3 } }).builtins.quickenedCasting.maxRank, 4);
+    assert.equal(SHARED_FEATS["quickened-casting"](12, { id: null, spellPools: {} }), null);
+    assert.equal(SHARED_FEATS["boundless-reprisals"](12, { reactions: {} }), null);
+    assert.deepEqual(SHARED_FEATS["boundless-reprisals"](12, { reactions: { aoo: true, shieldBlock: true } }).builtins.spareReactions[0].names, ["reactive strike", "shield block"]);
+    assert.equal(playsShared({ healShapes: [{ name: "Defensive Recovery" }] }, "defensive-recovery"), true);
+    assert.equal(playsShared({}, "boundless-reprisals"), false);
+});
