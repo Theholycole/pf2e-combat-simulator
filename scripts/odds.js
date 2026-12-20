@@ -5,6 +5,7 @@ import { rememberOdds } from "./logger.js";
 import { runJob } from "./runner.js";
 import { oddsStatus, renderAdjustments, renderSummary, unresolvedOf } from "./render.js";
 import { escape } from "../src/html.js";
+import { coverageWarnings, renderCoverage } from "./coverage.js";
 
 let running = false;
 
@@ -39,9 +40,11 @@ export async function oddsCheck(combat = game.combat) {
         const moved = combat.round !== at.round || combat.turn !== at.turn;
         const where = `${at.started ? `round ${at.round}` : "before the fight"}${moved ? " — the fight has moved on since" : ""}`;
         const status = oddsStatus({ winRate: report.winRate, runs: report.runs, unresolved: unresolvedOf(report) });
+        // (Batch 8 follow-up: what this forecast leaves out — the Ability module off —, once on its chat line and once in its window.)
+        const coverage = renderCoverage(coverageWarnings());
         const objective = report.objectiveRate !== null ? `, objective <strong>${Math.round(report.objectiveRate * 100)}%</strong>` : "";
         ChatMessage.create({
-            content: `<div class="pf2e-combat-sim-odds"><strong>Odds (${escape(where)})</strong>: <strong>${escape(status.headline)}</strong>${status.unresolved ? " after 20 more rounds" : ""}${objective}; a PC goes down ${Math.round(report.anyPcDown * 100)}%, a PC dies ${Math.round(report.anyPcDeath * 100)}%. <span class="muted">${fights} fights in ${seconds}s</span></div>`,
+            content: `<div class="pf2e-combat-sim-odds"><strong>Odds (${escape(where)})</strong>: <strong>${escape(status.headline)}</strong>${status.unresolved ? " after 20 more rounds" : ""}${objective}; a PC goes down ${Math.round(report.anyPcDown * 100)}%, a PC dies ${Math.round(report.anyPcDeath * 100)}%. <span class="muted">${fights} fights in ${seconds}s</span>${coverage}</div>`,
             whisper: ChatMessage.getWhisperRecipients("GM").map((user) => user.id),
             speaker: { alias: "Combat Simulator" }
         });
@@ -49,7 +52,7 @@ export async function oddsCheck(combat = game.combat) {
         // Not awaited, so another odds check can start while this dialog is open.
         DialogV2.wait({
             window: { title: `Odds: ${where}` },
-            content: `<div class="pf2e-combat-sim">${renderSummary(report)}<p class="muted">${fights} fights from the current state in ${seconds}s${fights < runs ? " (stopped early to stay quick)" : ""}.${report.gaps.length ? ` ${report.gaps.length} abilities aren't simulated yet.` : ""}</p></div>`,
+            content: `<div class="pf2e-combat-sim">${coverage}${renderSummary(report)}<p class="muted">${fights} fights from the current state in ${seconds}s${fights < runs ? " (stopped early to stay quick)" : ""}.${report.gaps.length ? ` ${report.gaps.length} abilities aren't simulated yet.` : ""}</p></div>`,
             buttons: [
                 { action: "adjust", label: "What would change the odds?", icon: "fa-solid fa-sliders" },
                 { action: "close", label: "Close", default: true }

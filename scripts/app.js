@@ -6,6 +6,7 @@ import { FightLogApp } from "./log-app.js";
 import { MORALE_RULES } from "../src/engine/morale-rules.js";
 import { ROLE_PROFILES } from "../src/engine/planner.js";
 import { renderAdjustments, renderReport, renderCompare, renderMoraleImpact } from "./render.js";
+import { coverageWarnings } from "./coverage.js";
 import { escape } from "../src/html.js";
 import { MAP_KINDS, regionChoices, roundsHeld } from "./map.js";
 import { BATTLEFIELDS, battlefieldOf, inLevels } from "../src/engine/battlefields.js";
@@ -411,7 +412,7 @@ export class SimulatorApp extends ApplicationV2 {
 
     #resultHTML() {
         let body = "";
-        if (this.result.kind === "batch") body = renderReport(this.result.data);
+        if (this.result.kind === "batch") body = renderReport(this.result.data, { warnings: this.result.warnings });
         else if (this.result.kind === "compare") body = renderCompare(this.result.data);
         else if (this.result.kind === "adjustments") body = renderAdjustments(this.result.data);
         else body = renderMoraleImpact(this.result.data);
@@ -569,7 +570,7 @@ export class SimulatorApp extends ApplicationV2 {
                     bar.innerHTML = `<progress value="${done}" max="${total}"></progress> ${done} / ${total}`;
                 }
             });
-            this.result = { kind, data };
+            this.result = { kind, data, warnings: coverageWarnings() };
             this.view = "result";
         } catch (error) {
             console.error(error);

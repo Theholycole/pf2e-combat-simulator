@@ -1,6 +1,7 @@
 // HTML for reports. Pure functions of the report data.
 
 import { escape } from "../src/html.js";
+import { renderCoverage } from "./coverage.js";
 
 const pct = (value) => (value === null || value === undefined ? "—" : `${Math.round(value * 100)}%`);
 const signedPts = (value) => (value === null || value === undefined ? "—" : `${value >= 0 ? "+" : "−"}${Math.abs(value * 100).toFixed(1)} pts`);
@@ -75,7 +76,7 @@ export function renderSummary(report) {
     </div>`;
 }
 
-export function renderReport(report) {
+export function renderReport(report, { warnings = [] } = {}) {
     const outcomes = Object.entries(report.outcomes)
         .filter(([, value]) => value > 0)
         .map(([key, value]) => `<tr><td>${escape(OUTCOME_LABELS[key] ?? key)}</td><td class="num">${pct(value)}</td></tr>`).join("");
@@ -84,6 +85,7 @@ export function renderReport(report) {
         <tr${report.mostDangerous?.id === c.id ? ' class="danger"' : ""}><td>${escape(c.name)}${report.mostDangerous?.id === c.id ? ' <span class="badge">most dangerous</span>' : ""}</td>
         <td class="num">${num(c.damage, 0)}</td><td class="num">${num(c.pcsDowned, 2)}</td><td class="num">${pct(c.dead)}</td><td class="num">${pct(c.fled)}</td><td class="num">${pct(c.surrendered + c.captured)}</td></tr>`).join("");
     return `
+    ${renderCoverage(warnings)}
     ${renderSummary(report)}
     <div class="sim-columns">
         <section><h3>Outcomes</h3><table>${outcomes}</table>
