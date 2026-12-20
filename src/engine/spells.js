@@ -4468,7 +4468,7 @@ export function outsideTargets(caster, target, spell) {
     for (const predicate of predicates) {
         switch (predicate.kind) {
             case "living-creature":
-                if (isUndead(target) || construct) return "not living";
+                if (!isLiving(target)) return "not living";
                 break;
             case "living-or-undead":
                 if (construct) return "not living or undead";
@@ -5451,7 +5451,7 @@ function playedGap(spell, what) {
 // the creature that went down from dying (it stays unconscious, stable). One whose effect is only on the dead (Consume Soul's soul) does
 // nothing here. died: it died, not only went down; melee: who was in its Melee as it fell.
 export function nearbyDeathAnswers(state, victim, { died, melee = new Set() }) {
-    const living = !isUndead(victim) && !(victim.traits ?? []).includes("construct");
+    const living = isLiving(victim);
     for (const c of state.list) {
         if (c === victim || !isActive(c) || !canAct(c)) continue;
         for (const [index, spell] of (c.spells ?? []).entries()) {

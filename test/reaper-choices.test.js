@@ -57,3 +57,23 @@ test("a damaging-hit rider goes off when temporary HP take the whole hit and on 
     assert.deepEqual(run({ resist: 50 }), { lost: 0, temp: 0, drained: 0 });
     assert.deepEqual(run({}), { lost: 12, temp: 0, drained: 1 });
 });
+
+test("Death's Grace never makes it living: a living-creature target refuses it, and a living-only nearby-death reaction (Preserve Prey) ignores it; controls unchanged", async () => {
+    const { outsideTargets, nearbyDeathAnswers } = await import("../src/engine/spells.js");
+    const livingOnly = { plan: { targeting: { actorConstraints: { predicates: [{ kind: "living-creature" }] } } } };
+    const automatic = (effects) => ({ kind: "check", check: { roll: "automatic", statistic: "automatic" }, sharedDamage: null, outcomes: Object.fromEntries(["criticalSuccess", "success", "failure", "criticalFailure"].map((degree) => [degree, { damage: { ...none }, effects: degree === "success" ? effects : [] }])) });
+    const prey = { name: "Preserve Prey", kind: "ability", castRank: 1, pool: null, actionType: "reaction", plan: { modelVersion: 13, source: { name: "Preserve Prey" }, rank: 1, traits: [], activation: { time: "reaction", traits: [] }, targeting: { target: "the triggering creature", range: null, area: null }, trigger: { event: "nearby-death", within: 30, living: true }, resolution: automatic([{ kind: "end-condition", slugs: ["dying"] }]) } };
+    const out = {};
+    for (const [label, extra] of [["reaper", { traits: ["undead", "unholy"], voidHealing: true, declinesVitality: true, undeadChoice: true }], ["undead", { traits: ["undead"] }], ["living", { traits: ["human"] }]]) {
+        const caster = { ...moderateCreature(12, "caster", "Caster"), kind: "pc", side: "party", band: "near", spells: [prey] };
+        const victim = { ...moderateCreature(12, "victim", "Victim"), side: "foes", band: "near", ...extra };
+        const state = createFightState({ combatants: [caster, victim] }, { morale: false, retreat: false }, 1);
+        const c = state.byId.get("caster"), t = state.byId.get("victim");
+        const refused = outsideTargets(c, t, livingOnly);
+        t.status = "down"; t.cond.dying = 1;
+        const before = state.stats.reactions;
+        nearbyDeathAnswers(state, t, { died: false });
+        out[label] = [refused, state.stats.reactions - before];
+    }
+    assert.deepEqual(out, { reaper: ["not living", 0], undead: ["not living", 0], living: [null, 1] });
+});
