@@ -1185,6 +1185,9 @@ export function applyEffect(state, target, model, source, { applyCondition, key 
         const type = choice.choices.slice().sort((a, b) => kept(b) - kept(a))[0];
         model = { ...model, resistances: model.resistances.map((entry) => (entry === choice ? { type, value: entry.value, exceptions: [] } : entry)) };
     }
+    // (2026-12-20, Astra's feat-parity review: a modifier "on" all saving throws — PF2e's saving-throw selector, as Defensive Recovery,
+    // Resounding Bravery and Esoteric Warden write it — is one on each save, so it stacks and ends by type as theirs do.)
+    if ((model.modifiers ?? []).some((modifier) => modifier?.on === "saving-throw")) model = { ...model, modifiers: model.modifiers.flatMap((modifier) => (modifier?.on === "saving-throw" ? SAVE_SELECTORS["saving-throw"].map((on) => ({ ...modifier, on })) : [modifier])) };
     // (formDC: the casting's spell DC, an aspect battle form's AC and attack — enterForm.)
     const effect = { id: nextEffectId++, key, model, sourceId: source?.id ?? null, ...(counter ? { counter } : {}), ...(Number.isFinite(formDC) ? { formDC } : {}) };
     target.effects = [...(target.effects ?? []), effect];
