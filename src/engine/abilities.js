@@ -991,7 +991,11 @@ export function reactionWord(text) {
 function spareIndex(c, name) {
     const word = name ? reactionWord(name) : null;
     const champion = c.championReaction && word === reactionWord(c.championReaction.name);
-    return (c.spareReactions ?? []).findIndex((entry, index) => (c.spareUsed?.[index] ?? 0) < entry.count && (!word || entry.names.includes(word) || (champion && entry.names.some((each) => /^champion'?s? reaction$/.test(each)))));
+    const fits = (entry, index) => (c.spareUsed?.[index] ?? 0) < entry.count && (!word || entry.names.includes(word) || (champion && entry.names.some((each) => /^champion'?s? reaction$/.test(each))));
+    // (2026-12-20, Astra's batch-6 review 1: one that ends with this turn — Boundless Reprisals' — before one kept for the round.)
+    const spares = c.spareReactions ?? [];
+    const expiring = spares.findIndex((entry, index) => entry.perEnemyTurn && fits(entry, index));
+    return expiring >= 0 ? expiring : spares.findIndex(fits);
 }
 
 // Spends a reaction on it (name: the reaction): one kept for it first, else its reaction.

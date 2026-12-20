@@ -518,6 +518,23 @@ function multiStrikeAfter(state, c, ability) {
     }
 }
 
+// Boundless Reprisals' windows for the turn of c: each holder's per-enemy-turn spare open (unused) at a foe's turn, closed at anyone else's.
+// used: { holderId: { index: used } } — what was already used in this turn's window, for a turn taken up again (a return from Delay,
+// 2026-12-20, Astra's batch-6 review 2).
+function openTurnWindows(state, c, used = null) {
+    for (const holder of state.list) {
+        (holder.spareReactions ?? []).forEach((entry, index) => {
+            if (entry.perEnemyTurn) (holder.spareUsed ??= {})[index] = holder.side !== c.side ? (used?.[holder.id]?.[index] ?? 0) : entry.count;
+        });
+    }
+}
+// What c's turn window has used so far, for openTurnWindows.
+function turnWindowsUsed(state) {
+    const out = {};
+    for (const holder of state.list) (holder.spareReactions ?? []).forEach((entry, index) => { if (entry.perEnemyTurn) (out[holder.id] ??= {})[index] = holder.spareUsed?.[index] ?? 0; });
+    return out;
+}
+
 export function startTurn(state, c) {
     keepPermanent(c);
     // (2026-10-20: a new save at the start of its turn, the item module's.)
@@ -526,11 +543,7 @@ export function startTurn(state, c) {
     c.spareUsed = null;
     // (2026-12-20, Boundless Reprisals: a reaction kept for each enemy's turn — open as an enemy's turn starts, closed at any other turn's,
     // so it's used in that turn or lost, never banked.)
-    for (const holder of state.list) {
-        (holder.spareReactions ?? []).forEach((entry, index) => {
-            if (entry.perEnemyTurn) (holder.spareUsed ??= {})[index] = holder.side !== c.side ? 0 : entry.count;
-        });
-    }
+    openTurnWindows(state, c);
     // (Whether it Strides, Flies or Swims this turn — Agitate's.)
     c.movedThisTurn = false;
     // (Warrior's Regret: the creatures it damages this turn.)
@@ -2401,6 +2414,7 @@ export function takeTurn(state, c) {
         const waiting = state.options.delay ? delayFor(state, c) : null;
         if (waiting) {
             c.delaying = waiting;
+            c.delayWindows = turnWindowsUsed(state);
             state.log?.push(`  ${c.name} Delays, for ${state.byId.get(waiting.foeId)?.name ?? "a foe"} to come to it`);
             return;
         }
@@ -2506,7 +2520,7 @@ function returnsNow(state, d, ended, last) {
 
 // After the turn at `index` ends: each Delaying creature that comes back takes its turn now, placed after it in the order. The index of
 // the last turn played.
-function delayedReturns(state, index) {
+export function delayedReturns(state, index) {
     const ended = state.byId.get(state.order[index]);
     const last = index === state.order.length - 1;
     for (const id of [...state.order]) {
@@ -2525,6 +2539,9 @@ function delayedReturns(state, index) {
         index++;
         state.initiative?.set(d.id, (state.initiative.get(ended.id) ?? 0) - 0.01);
         d.delaying = null;
+        // (Its turn's windows again — the turn before it closed: Boundless Reprisals' reaction for its foes, what's left of it.)
+        openTurnWindows(state, d, d.delayWindows);
+        d.delayWindows = null;
         state.acting = d.id;
         state.log?.push(`${d.name} returns from Delay (${d.hp.value}/${d.hp.max} HP, ${d.band})`);
         if (playActions(state, d) && !state.outcome) endTurn(state, d);
