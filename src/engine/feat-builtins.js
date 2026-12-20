@@ -2,15 +2,23 @@
 // so one reading serves both (2026-12-20, Astra's feat-parity review: the snapshot left these unhandled or silently absent).
 // Each: (level, host) → { builtins, played } or null. host: { id (the slot pools' prefix), spellPools, reactions, interceptAttack }.
 
-// A class's slot ranks: its pools "<prefix>:<rank>:<n>" (prepared) or "<prefix>:<rank>" (spontaneous).
-export const slotRanks = (spellPools, prefix) => Object.keys(spellPools ?? {}).filter((key) => key.startsWith(`${prefix}:`)).map((key) => /^\d+$/.test(key.split(":")[1] ?? "") && key.split(":").length <= 3 ? Number(key.split(":")[1]) : null).filter(Number.isFinite);
+// A slot pool's key read once (2026-12-20, Astra's batch-6 standards 1): "<prefix>:<rank>:<n>" (prepared) or "<prefix>:<rank>"
+// (spontaneous), numbers only → { prefix, rank }; anything else (charges, focus, innate "<entry>:<spell id>", "wizard:9:extra") null.
+export function slotPool(key) {
+    const parts = typeof key === "string" ? key.split(":") : [];
+    if (parts.length < 2 || parts.length > 3 || !/^\d+$/.test(parts[1]) || (parts.length === 3 && !/^\d+$/.test(parts[2])) || ["charges", "focus", "overcharge"].includes(parts[0])) return null;
+    return { prefix: parts[0], rank: Number(parts[1]) };
+}
+// A class's slot ranks: its pools'.
+export const slotRanks = (spellPools, prefix) => Object.keys(spellPools ?? {}).map(slotPool).filter((pool) => pool?.prefix === prefix).map((pool) => pool.rank);
 
 export const SHARED_FEATS = Object.freeze({
     // (B72: a cantrip or a spell at least two ranks under its highest slot, an action fewer, once a day — once a fight. Its class's slots and
     // cantrips only, not items' or innate ones.)
     "quickened-casting": (_level, host) => {
-        const ranks = host?.id ? slotRanks(host.spellPools, host.id) : [];
-        if (!ranks.length) return null;
+        // (host.maxSlot: its class entry's highest slot rank, empty or spent counted — the snapshot's; else its slot pools'.)
+        const ranks = Number.isFinite(host?.maxSlot) && host.maxSlot > 0 ? [host.maxSlot] : host?.id ? slotRanks(host.spellPools, host.id) : [];
+        if (!host?.id || !ranks.length) return null;
         const maxRank = Math.max(0, Math.max(...ranks) - 2);
         return { builtins: { quickenedCasting: { name: "Quickened Casting", maxRank, pool: host.id } }, played: `Quickened Casting: a cantrip or a spell of rank ${maxRank} or lower (once a fight)` };
     },

@@ -14,7 +14,7 @@ import { createHash } from "node:crypto";
 
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { optionalSibling, requireSibling, siblingRoot } from "./siblings.mjs";
-import { SHARED_FEATS } from "../../src/engine/feat-builtins.js";
+import { SHARED_FEATS, playsShared } from "../../src/engine/feat-builtins.js";
 // (Each module's folder: FEAT_MODULE, ITEM_MODULE, KINETICIST_MODULE … if set, else beside the simulator's — siblings.mjs. As URLs ending in "/".)
 const rootURL = (root) => (root ? new URL(`${pathToFileURL(root).href.replace(/\/?$/, "/")}`) : null);
 const SIBLING_KIND = { "pf2e-automatic-kineticist-resolution": "kineticist", "pf2e-automatic-item-resolution": "item", "pf2e-automatic-feat-resolution": "feat" };
@@ -2977,6 +2977,8 @@ function saveRerollEntry(doc, builtins) {
 }
 
 function handEntry(doc, level, builtins, wields, host = null) {
+    // (2026-12-20, Astra's batch-6 review 5: a host that already plays a shared feat — a prebuilt one — gets it once: nothing added, said.)
+    if (SHARED_FEATS[slugOf(doc)] && host && playsShared({ ...host, ...builtins, spareReactions: [...(host.spareReactions ?? []), ...(builtins.spareReactions ?? [])], healShapes: [...(host.healShapes ?? []), ...(builtins.healShapes ?? [])] }, slugOf(doc))) return { spells: [], pools: {}, gap: { kind: "feat, already present", name: `${doc.name}: the PC already has it (no more to add)` } };
     const read = HAND[slugOf(doc)]?.(level, host, doc);
     if (!read) return null;
     // (2026-11-07: a hand reading that says why it plays nothing for this PC.)

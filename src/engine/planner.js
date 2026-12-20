@@ -7,6 +7,7 @@
 // its threat. Exposure to enemy attacks costs the creature's own threat the
 // same way, weighted by self-preservation.
 
+import { slotPool } from "./feat-builtins.js";
 import { degreeDistribution, degreeOf, CRITICAL_SUCCESS, SUCCESS, FAILURE, CRITICAL_FAILURE } from "./checks.js";
 import { adjustInstance, strikeContext } from "./damage.js";
 import { effectBenefit, resistanceKept, strikesGranted, weaknessCost } from "./effects.js";
@@ -88,8 +89,7 @@ export function quickenable(quickened, spell) {
     if (quickened.pool) {
         // (A cantrip of its own: the snapshot names the entry it's from; the party builder's have no pool.)
         if (cantrip) return spell.entryId ? spell.entryId === quickened.pool : spell.pool == null && !spell.item;
-        const parts = typeof spell.pool === "string" ? spell.pool.split(":") : [];
-        if (!(parts[0] === quickened.pool && /^\d+$/.test(parts[1] ?? "") && parts.length <= 3 && (parts.length < 3 || /^\d+$/.test(parts[2])))) return false;
+        if (slotPool(spell.pool)?.prefix !== quickened.pool) return false;
     } else if (cantrip) return true;
     return quickened.maxRank == null || (spell.castRank ?? 1) <= quickened.maxRank;
 }

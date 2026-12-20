@@ -65,3 +65,45 @@ test("shared feat builtins: the snapshot's slot pools (prepared and spontaneous)
     assert.equal(playsShared({ healShapes: [{ name: "Defensive Recovery" }] }, "defensive-recovery"), true);
     assert.equal(playsShared({}, "boundless-reprisals"), false);
 });
+
+// (2026-12-20, Astra's batch-6 review 3–5 and standards 1, from its extended.mjs and duplicate.mjs.)
+import { slotPool } from "../src/engine/feat-builtins.js";
+import { classEntry } from "../scripts/snapshot.js";
+import { partyWithFeat } from "../tools/lib/feat-power.mjs";
+
+test("slot pools read once: numbers only", () => {
+    assert.deepEqual([slotPool("wizard:6:0"), slotPool("wizard:6"), slotPool("wizard:9:extra"), slotPool("charges:x:1"), slotPool("wizard:spellid")], [{ prefix: "wizard", rank: 6 }, { prefix: "wizard", rank: 6 }, null, null, null]);
+    assert.deepEqual(slotRanks({ "wizard:9:extra": 1, "wizard:4:0": 1 }, "wizard"), [4]);
+});
+
+const entry = (id, name, top, { spontaneous = false } = {}) => ({ id, name, isPrepared: !spontaneous, isSpontaneous: spontaneous, system: { slots: { slot1: { max: 2 }, [`slot${top}`]: { max: 1, value: 0 }, slot9: { max: 0 } } } });
+test("Quickened Casting's class entry: by its slots (empty or spent), named for the class, never an archetype's; unclear, none", () => {
+    const actor = (...regular) => ({ class: { slug: "wizard" }, spellcasting: { regular } });
+    const wizard = entry("w1", "Arcane Prepared Spells (Wizard)", 6);
+    const dedication = entry("s1", "Sorcerer Dedication Spells", 8, { spontaneous: true });
+    for (const order of [[wizard, dedication], [dedication, wizard]]) assert.deepEqual(classEntry(actor(...order), {}), { id: "w1", maxSlot: 6 });
+    assert.deepEqual(classEntry(actor(entry("a", "Arcane Prepared Spells", 6)), { "a:2:0": 1 }), { id: "a", maxSlot: 6 });
+    assert.deepEqual(classEntry(actor(entry("a", "Arcane Spells", 6), entry("b", "Primal Spells", 3)), {}), { ambiguous: true });
+    assert.equal(classEntry(actor(dedication), {}), null);
+    const made = SHARED_FEATS["quickened-casting"](11, { id: "w1", maxSlot: 6, spellPools: { "w1:2:0": 1 } });
+    assert.equal(made.builtins.quickenedCasting.maxRank, 4);
+});
+
+test("the feat tools add no second Boundless Reprisals, Defensive Recovery or Quickened Casting to a host that has it", () => {
+    const docs = {
+        "boundless-reprisals": { name: "Boundless Reprisals", type: "feat", system: { slug: "boundless-reprisals", level: { value: 20 }, traits: { value: ["fighter"] }, actionType: { value: "passive" }, description: { value: "" } } },
+        "defensive-recovery": { name: "Defensive Recovery", type: "feat", system: { slug: "defensive-recovery", level: { value: 12 }, traits: { value: ["cleric"] }, actionType: { value: "passive" }, description: { value: "" } } },
+        "quickened-casting": { name: "Quickened Casting", type: "feat", system: { slug: "quickened-casting", level: { value: 10 }, traits: { value: ["wizard"] }, actionType: { value: "free" }, description: { value: "" } } }
+    };
+    const hosts = {
+        "boundless-reprisals": { spareReactions: [{ names: ["reactive strike"], count: 1, perEnemyTurn: true }, { names: ["reactive strike"], count: 1 }], reactions: { aoo: true } },
+        "defensive-recovery": { healShapes: [{ name: "Defensive Recovery", kind: "defensive" }] },
+        "quickened-casting": { quickenedCasting: { name: "Quickened Casting", maxRank: 4, pool: "wizard" }, spellPools: { "wizard:6:0": 1 } }
+    };
+    for (const [slug, extra] of Object.entries(hosts)) {
+        const host = { ...createCombatant(moderateCreature(12, "pc", "Host")), id: "host", side: "pc", ...extra };
+        const read = partyWithFeat(docs[slug], 12, { hostId: "host", party: [host] });
+        assert.match(read.reason ?? read.gap?.name ?? "", /already has it/, slug);
+        assert.equal(host.spareReactions?.filter((each) => each.perEnemyTurn).length ?? 0, slug === "boundless-reprisals" ? 1 : 0, "its other reaction source kept, nothing doubled");
+    }
+});

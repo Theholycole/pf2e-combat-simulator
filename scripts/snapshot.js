@@ -20,7 +20,7 @@ import { MAP_KINDS, readMapFeet, readRegionFeet, readSceneGrid, regionToRegions,
 import { hazardSpec } from "./hazards.js";
 import { asReserve, bestOption, bestPick, reserveCount, spellSummonEntry, summonEntries as spellSummons } from "../src/engine/summons.js";
 import { HEX_FAMILIARS } from "../src/engine/familiars.js";
-import { SHARED_FEATS, playsShared } from "../src/engine/feat-builtins.js";
+import { SHARED_FEATS, playsShared, slotPool } from "../src/engine/feat-builtins.js";
 
 export const MODULE_ID = "pf2e-combat-simulator";
 
@@ -1704,15 +1704,22 @@ function joinedFields(first, second) {
     return out;
 }
 
-// The spellcasting entry whose slots are its class's: of those with rank slots ("<entry>:<rank>:<n>", "<entry>:<rank>"), the one with the highest.
-function classSlotPrefix(spellPools) {
-    let best = null;
-    for (const key of Object.keys(spellPools ?? {})) {
-        const [prefix, rank] = key.split(":");
-        if (!/^\d+$/.test(rank ?? "") || key.split(":").length > 3 || ["charges", "focus", "overcharge"].includes(prefix)) continue;
-        if (!best || Number(rank) > best.rank) best = { prefix, rank: Number(rank) };
-    }
-    return best?.prefix ?? null;
+// The spellcasting entry whose slots are its class's (2026-12-20, Astra's batch-6 review 3): of its prepared or spontaneous entries that
+// aren't an archetype's (Dedication, archetype or multiclass in its name), the one named for its class, else the only one. { id, maxSlot }:
+// maxSlot its highest slot rank with any slots, empty or spent counted (PF2e's system.slots.slotN.max). Several and none named for the
+// class: { ambiguous: true }. None: null.
+export function classEntry(actor, spellPools) {
+    const regular = [...(actor.spellcasting?.regular ?? actor.spellcasting?.contents ?? [])].filter((entry) => entry.isPrepared || entry.isSpontaneous || ["prepared", "spontaneous"].includes(entry.category ?? entry.system?.prepared?.value));
+    const own = regular.filter((entry) => !/dedication|archetype|multiclass/i.test(`${entry.name ?? ""} ${entry.id ?? ""}`));
+    const slug = String(actor.class?.slug ?? "").toLowerCase();
+    const named = slug ? own.filter((entry) => `${entry.name ?? ""} ${entry.id ?? ""} ${entry.system?.proficiency?.slug ?? ""}`.toLowerCase().includes(slug)) : [];
+    const entry = named.length === 1 ? named[0] : own.length === 1 ? own[0] : null;
+    if (!entry) return own.length > 1 ? { ambiguous: true } : null;
+    const slots = entry.system?.slots ?? {};
+    const ranks = Object.entries(slots).filter(([key, slot]) => /^slot\d+$/.test(key) && Number(slot?.max) > 0).map(([key]) => Number(key.slice(4))).filter((rank) => rank > 0);
+    const pooled = Object.keys(spellPools ?? {}).map(slotPool).filter((pool) => pool?.prefix === entry.id).map((pool) => pool.rank);
+    const all = [...ranks, ...pooled];
+    return { id: entry.id, maxSlot: all.length ? Math.max(...all) : null };
 }
 
 export function actorKind(actor) {
@@ -1867,15 +1874,21 @@ export async function readActor(actor, { id, name, fresh = false } = {}) {
     for (const item of actor.itemTypes?.feat ?? []) {
         const make = SHARED_FEATS[item.slug];
         if (!make || playsShared(spec, item.slug)) continue;
-        const made = make(actor.level ?? 1, { id: classSlotPrefix(spec.spellPools), spellPools: spec.spellPools, reactions: spec.reactions, interceptAttack: spec.interceptAttack });
-        // (Nothing it can use it with — no reaction it names, no class slots —: named as a gap, not left out silently.)
+        const host = item.slug === "quickened-casting" ? classEntry(actor, spec.spellPools) : null;
+        const made = host?.ambiguous ? null : make(actor.level ?? 1, { id: host?.id ?? null, maxSlot: host?.maxSlot ?? null, spellPools: spec.spellPools, reactions: spec.reactions, interceptAttack: spec.interceptAttack });
+        // (Nothing it can use it with — no reaction it names, no class slots, no clear class entry —: named as a gap, not left out silently.)
         if (!made) {
-            if (!spec.gaps.some((gap) => gap.name === item.name)) spec.gaps.push({ kind: "passive ability", name: item.name });
+            if (!spec.gaps.some((gap) => gap.name === item.name)) spec.gaps.push({ kind: "passive ability", name: item.name, ...(host?.ambiguous ? { note: "which spellcasting entry is its class's isn't clear" } : {}) });
             continue;
         }
         for (const [field, value] of Object.entries(made.builtins)) spec[field] = Array.isArray(value) ? [...(spec[field] ?? []), ...value] : value;
         spec.gaps = spec.gaps.filter((gap) => gap.name !== item.name);
     }
+    // (2026-12-20, Astra's batch-6 review 4: a daily Quickened Casting already used today stays used in a current-state snapshot; a fresh
+    // one has it again.)
+    const quickenedItem = (actor.itemTypes?.feat ?? []).find((item) => item.slug === "quickened-casting");
+    const quickenedLeft = quickenedItem?.system?.frequency;
+    if (spec.quickenedCasting && !fresh && quickenedLeft && Number.isFinite(Number(quickenedLeft.max)) && Number(quickenedLeft.value) <= 0) spec.quickenedUsed = true;
     // (I4: the roll options its predicated Fast Healing or regeneration names that are on now — a toggle the GM set, a form it's in.)
     const named = predicateOptions([...(spec.fastHealingWhen ?? []).map((entry) => entry.when), spec.regeneration?.when ?? []]);
     if (named.length) spec.rollOptions = [...new Set(named.filter((option) => actor.rollOptions?.all?.[option]))];
