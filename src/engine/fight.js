@@ -518,12 +518,19 @@ function multiStrikeAfter(state, c, ability) {
     }
 }
 
-function startTurn(state, c) {
+export function startTurn(state, c) {
     keepPermanent(c);
     // (2026-10-20: a new save at the start of its turn, the item module's.)
     if (c.saveEnds?.some((entry) => entry.timing === "start") && c.status === ACTIVE) saveEndsAtTurnEnd(state, c, "start");
     c.reactionUsed = false;
     c.spareUsed = null;
+    // (2026-12-20, Boundless Reprisals: a reaction kept for each enemy's turn — open as an enemy's turn starts, closed at any other turn's,
+    // so it's used in that turn or lost, never banked.)
+    for (const holder of state.list) {
+        (holder.spareReactions ?? []).forEach((entry, index) => {
+            if (entry.perEnemyTurn) (holder.spareUsed ??= {})[index] = holder.side !== c.side ? 0 : entry.count;
+        });
+    }
     // (Whether it Strides, Flies or Swims this turn — Agitate's.)
     c.movedThisTurn = false;
     // (Warrior's Regret: the creatures it damages this turn.)

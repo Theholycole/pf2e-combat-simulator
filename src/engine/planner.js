@@ -82,6 +82,16 @@ const GUARD = Number(globalThis.process?.env?.SIM_GUARD ?? 0.05);
 const ROUND_TO_KILL = 1 / 3;
 const BAND_CODES = Object.freeze({ engaged: 0, near: 1, far: 2, gone: 3 });
 
+// Quickened Casting's spells: "a cantrip or a spell that is at least 2 ranks lower than the highest-rank spell slot you have".
+export function quickenable(quickened, spell) {
+    const cantrip = (spell.plan?.traits ?? []).includes("cantrip");
+    if (quickened.pool) {
+        if (cantrip) return spell.pool == null && !spell.item;
+        if (!(typeof spell.pool === "string" && new RegExp(`^${quickened.pool.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}:\\d+:\\d+$`).test(spell.pool))) return false;
+    } else if (cantrip) return true;
+    return quickened.maxRank == null || (spell.castRank ?? 1) <= quickened.maxRank;
+}
+
 export function guessRole(spec) {
     let melee = 0;
     let ranged = 0;
@@ -1383,7 +1393,8 @@ function expandSpells(env) {
         if (foe && !state.list.some((other) => other.side !== c.side && distanceTo(node.pos, other, ctx.placeOf(node.pos)) <= (foe.within ?? Infinity)
             && foe.conditions.some((condition) => (condition === "dying" ? other.status === "down" : isActive(other)) && (other.cond?.[condition] ?? 0) > 0))) continue;
         // Quickened Casting (B72): a spell of its rank or lower, one action fewer, once a fight.
-        const quickens = c.quickenedCasting && !c.quickenedUsed && !node.casts.includes("quickened") && (!spell.kind || spell.castsSpell) && (c.quickenedCasting.maxRank == null || (spell.castRank ?? 1) <= c.quickenedCasting.maxRank);
+        // (2026-12-20: with its class's pool named — feat-power's —, a cantrip of its own or a spell from its class's slots only.)
+        const quickens = c.quickenedCasting && !c.quickenedUsed && !node.casts.includes("quickened") && (!spell.kind || spell.castsSpell) && quickenable(c.quickenedCasting, spell);
         // (S22: an item it can't cast from by itself, Trick Magic Item first — an action more, worth as much as its check is likely,
         // unless it tricked the item already this turn. A stowed one, taken out first: its retrieve actions.)
         const trick = spell.trick && !c.usedThisTurn?.has(`tricked:${spell.item}`) ? 1 : 0;

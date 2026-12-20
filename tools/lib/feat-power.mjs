@@ -2064,7 +2064,15 @@ const HAND = {
     // target its own pick.)
     "smite": (level) => ({ builtins: {}, plans: [{ builtin: "self-effect", actions: 1, stance: false, damage: [`${level >= 13 ? 4 : 3}[untyped]`], model: { rounds: 1 } }], played: "+3 damage on its Strikes for a round (1 action)" }),
     // (A spell at least two ranks under its highest slot, or a cantrip, an action fewer, once a fight — the engine's Quickened Casting, B72.)
-    "quickened-casting": (level) => ({ builtins: { quickenedCasting: { name: "Quickened Casting", maxRank: Math.max(0, Math.ceil(level / 2) - 2) } }, played: "Quickened Casting (once a fight)" }),
+    // (2026-12-20, Astra's feat-parity review: two ranks under the host's own highest slot — its class's slot pools, "<id>:<rank>:<n>" —,
+    // not its level's; its class's slotted spells and cantrips only, not items' or innate ones.)
+    "quickened-casting": (_level, host) => {
+        const id = host?.id;
+        const ranks = Object.keys(host?.spellPools ?? {}).map((key) => new RegExp(`^${String(id).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}:(\\d+):\\d+$`).exec(key)?.[1]).filter(Boolean).map(Number);
+        if (!id || !ranks.length) return null;
+        const maxRank = Math.max(0, Math.max(...ranks) - 2);
+        return { builtins: { quickenedCasting: { name: "Quickened Casting", maxRank, pool: id } }, played: `Quickened Casting: a cantrip or a spell of rank ${maxRank} or lower (once a fight)` };
+    },
     // (A DC 15 flat check against a reaction's disruption, B55.)
     "steady-spellcasting": () => ({ builtins: { steadySpellcasting: 15 }, played: "a DC 15 flat check against disruption" }),
     // (A critical hit that deals damage: the target frightened 1.)
@@ -2941,10 +2949,11 @@ const HAND = {
     // (A second reaction each round, for Reactive Strike only — B303's spare reaction.)
     "tactical-reflexes": (_level, host) => (host?.reactions?.aoo ? { builtins: { spareReactions: [{ names: ["reactive strike"], count: 1 }] }, played: "a second reaction each round, for Reactive Strike" } : null),
     // (A second reaction each round, for Shield Block only.)
-    // (2026-11-05, Boundless Reprisals: a reaction at each enemy's turn for its fighter or guardian reactions — played as two more each round.)
+    // (2026-11-05, Boundless Reprisals: a reaction at each enemy's turn for its fighter or guardian reactions.)
     "boundless-reprisals": (_level, host) => {
         const names = [...(host?.reactions?.aoo ? ["reactive strike"] : []), ...(host?.reactions?.shieldBlock ? ["shield block"] : []), ...(host?.interceptAttack ? ["intercept attack"] : [])];
-        return names.length ? { builtins: { spareReactions: [{ names, count: 2 }] }, played: `two more reactions each round, for ${names.join(", ")}` } : null;
+        // (2026-12-20, Astra's feat-parity review: one at the start of each enemy's turn, usable in that turn only — fight.js startTurn.)
+        return names.length ? { builtins: { spareReactions: [{ names, count: 1, perEnemyTurn: true }] }, played: `a reaction at each enemy's turn, for ${names.join(", ")}` } : null;
     },
     "quick-shield-block": (_level, host) => (host?.reactions?.shieldBlock ? { builtins: { spareReactions: [{ names: ["shield block"], count: 1 }] }, played: "a second reaction each round, for Shield Block" } : null),
     // (A Reactive Strike's hit leaves its target off-guard until the start of the PC's next turn.)
