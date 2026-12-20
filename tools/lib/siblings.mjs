@@ -16,7 +16,8 @@ export function siblingRoot(kind) {
     const chosen = process.env[variable];
     if (chosen) {
         const root = path.resolve(chosen);
-        if (!fs.existsSync(root)) throw new Error(`${variable}=${chosen}: no such folder`);
+        // (2026-12-20, Astra's simulator review 2: a file named there isn't a module's folder.)
+        if (!fs.existsSync(root) || !fs.statSync(root).isDirectory()) throw new Error(`${variable}=${chosen}: no such folder`);
         return root;
     }
     for (const name of [`pf2e-automatic-${kind}-resolution`, `PF2e AUTOMATIC ${kind.toUpperCase()} RESOLUTION`]) {
@@ -39,7 +40,15 @@ export const siblingsUsed = () => Object.fromEntries(Object.keys(KINDS).map((kin
 export async function optionalSibling(kind, file) {
     const root = siblingRoot(kind);
     if (!root || !fs.existsSync(path.join(root, file))) return null;
-    return import(pathToFileURL(path.join(root, file)).href);
+    return importNamed(kind, root, file);
+}
+// A module's file imported, a failure naming the module, its folder and how it was chosen.
+export async function importNamed(kind, root, file) {
+    try {
+        return await import(pathToFileURL(path.join(root, file)).href);
+    } catch (error) {
+        throw new Error(`The ${kind} module at ${root}${process.env[KINDS[kind]] ? ` (${KINDS[kind]})` : ""} failed to load ${file}: ${error.message}`, { cause: error });
+    }
 }
 // For tests: a file's import URL, or (no such module) one that doesn't exist, so an existsSync check skips.
 export const siblingHref = (kind, file) => { const root = siblingRoot(kind); return pathToFileURL(path.join(root ?? path.join(BESIDE, `missing-${kind}-module`), file)).href; };

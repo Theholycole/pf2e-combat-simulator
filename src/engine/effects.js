@@ -690,11 +690,25 @@ function aspectFormsFromBase(rule, rank, rules = []) {
             selections[choice.flag] = value;
             for (const prefix of [`aspect:${choice.flag}`, ...(choice.rollOption ? [choice.rollOption] : [])]) options.add(`${prefix}:${value}`);
         }
-        const merged = { strikes: {}, speeds: {}, hpPerRank: 0, size: { ...(rule.size ?? {}) } };
+        const merged = { strikes: {}, speeds: {}, hpPerRank: 0, size: { ...(rule.size ?? {}) }, steps: Number(rule.size?.steps) || 0 };
         for (const part of [rule.base ?? {}, ...(rule.patches ?? []).filter((patch) => aspectPredicate(patch.predicate, options))]) {
             Object.assign(merged.strikes, part.strikes ?? {});
-            for (const [kind, speed] of Object.entries(part.speeds ?? {})) if (typeof speed !== "object" || speed === null) merged.speeds[kind] = speed;
+            // (2026-12-20, Astra's simulator review 2: a speed patch as { mode, value } — Ooze Shift's +10 land from 8th rank — on the speed so far:
+            // add, upgrade (the higher), downgrade (the lower), otherwise the value itself.)
+            for (const [kind, speed] of Object.entries(part.speeds ?? {})) {
+                if (speed === null || speed === undefined) continue;
+                if (typeof speed !== "object") {
+                    merged.speeds[kind] = speed;
+                    continue;
+                }
+                const value = aspectFormula(speed.value, vars, null);
+                if (!Number.isFinite(value)) continue;
+                const now = merged.speeds[kind] === undefined ? null : aspectFormula(merged.speeds[kind], vars, null);
+                merged.speeds[kind] = speed.mode === "add" ? (now ?? 0) + value : speed.mode === "upgrade" ? Math.max(now ?? value, value) : speed.mode === "downgrade" ? Math.min(now ?? value, value) : value;
+            }
             merged.hpPerRank += Number(part.hpPerRank ?? 0) || 0;
+            // (Size steps — Plant's tree +1, Animal's aerial −1 — added up from the tier's size, as the module's resolver steps it.)
+            merged.steps += Number(part.size?.steps) || 0;
             Object.assign(merged.size, part.size ?? {});
         }
         const inject = (text) => String(text ?? "").replace(/\{choice\|(\w+)\}/g, (match, flag) => selections[flag] ?? "").trim();
@@ -714,7 +728,8 @@ function aspectFormsFromBase(rule, rank, rules = []) {
             };
         });
         if (!strikes.length) continue;
-        const size = merged.size.fixed ?? ASPECT_SHIFT_SIZES[Math.min(tier, ASPECT_SHIFT_SIZES.length - 1)];
+        const tierSize = ASPECT_SHIFT_SIZES[Math.min(tier, ASPECT_SHIFT_SIZES.length - 1)];
+        const size = merged.size.fixed ?? ASPECT_SIZES[Math.max(0, Math.min(ASPECT_SIZES.length - 1, ASPECT_SIZES.indexOf(tierSize) + merged.steps))];
         const land = merged.speeds.land === undefined ? null : aspectFormula(merged.speeds.land, vars, null);
         forms.push({ ac: { fromDC: 0 }, tempHp: rank * (2 + ASPECT_HP_TIER[tier] + merged.hpPerRank), size: ASPECT_SIZES.includes(size) ? size : null, speed: land, choice: pick, strikes });
     }
@@ -771,15 +786,60 @@ export function bestForm(state, c, model, dc = null) {
 // Into the form (applyEffect): its Strikes in place of the creature's — the only ones it can use —, its AC (the form's, or the creature's own
 // if higher), its temporary Hit Points, its Speed; no spells while it lasts (spells.js canCast). effect.form keeps what it was, for
 // leaveForm (removeEffect).
+// (2026-12-20, Astra's simulator review 2: a form's temporary Hit Points left over when it ends go with it, as Magic+'s TempHP rule's do —
+// only while they're still the form's: a larger grant since replaces them and stays.) The creature's temporary Hit Points, watched: any
+// write that raises them is a new grant, no longer the form's.
+function watchTemp(c) {
+    if (!c?.hp || Object.getOwnPropertyDescriptor(c.hp, "temp")?.get) return;
+    let value = Number(c.hp.temp) || 0;
+    Object.defineProperty(c.hp, "temp", {
+        configurable: true,
+        enumerable: true,
+        get: () => value,
+        set: (next) => {
+            const number = Number(next) || 0;
+            if (number > value) c.hp.tempFrom = null;
+            value = number;
+        }
+    });
+}
+
+// The largest size from the form's down to the creature's own whose space fits where it stands: on the map, clear of walls and of the other
+// creatures there (PF2e: a smaller size the form allows when there isn't room).
+const FORM_SIZES = ["tiny", "sm", "med", "lg", "huge", "grg"];
+function roomFor(state, c, size) {
+    const map = state?.map;
+    if (!map || !c.square) return size;
+    // (Squares as grid.js counts them — not imported: grid.js reaches this module through abilities.js.)
+    const spaceAt = (x, y, n) => Array.from({ length: n * n }, (_, at) => [x + (at % n), y + Math.floor(at / n)]);
+    const width = (index) => (index <= 2 ? 1 : index - 1);
+    const own = Math.max(0, FORM_SIZES.indexOf(c.size));
+    const others = new Set((state.list ?? []).filter((other) => other !== c && other.status === "active" && other.square).flatMap((other) => spaceAt(other.square[0], other.square[1], other.mountSpace ? 0 : width(Math.max(0, FORM_SIZES.indexOf(other.size)))).map(([x, y]) => `${x},${y}`)));
+    for (let index = FORM_SIZES.indexOf(size); index > own; index--) {
+        const squares = spaceAt(c.square[0], c.square[1], width(index));
+        const fits = squares.every(([x, y]) => x >= 0 && y >= 0 && x < map.width && y < map.height && !map.blocked?.has(`${x},${y}`) && !others.has(`${x},${y}`));
+        if (fits) return FORM_SIZES[index];
+    }
+    return c.size;
+}
+
 function enterForm(state, c, effect) {
     const taken = bestForm(state, c, effect.model, effect.formDC ?? null);
     if (!taken) return;
     for (const other of (c.effects ?? []).filter((each) => each !== effect && each.form)) leaveForm(c, other);
-    effect.form = { strikes: c.strikes, ac: c.ac, speed: c.speed };
+    effect.form = { strikes: c.strikes, ac: c.ac, speed: c.speed, size: c.size };
     c.strikes = taken.strikes;
     if (Number.isFinite(taken.ac) && taken.ac > (Number(c.ac) || 0)) c.ac = taken.ac;
-    if (taken.form.tempHp > 0) c.hp.temp = Math.max(c.hp.temp ?? 0, taken.form.tempHp);
+    if (taken.form.tempHp > 0 && c.hp) {
+        watchTemp(c);
+        if (taken.form.tempHp > (c.hp.temp ?? 0)) {
+            c.hp.temp = taken.form.tempHp;
+            c.hp.tempFrom = effect.key ?? effect;
+        }
+    }
     if (taken.form.speed) c.speed = taken.form.speed;
+    // (Its size, for the squares it takes up: spaceOf — back to its own when the form ends.)
+    if (taken.form.size && !c.mountSpace) c.size = roomFor(state, c, taken.form.size);
     c.inForm = effect.key;
     state?.log?.push(`  ${c.name} takes a battle form (${taken.strikes.map((strike) => strike.name).join(", ")}; AC ${c.ac})`);
 }
@@ -789,6 +849,11 @@ function leaveForm(c, effect) {
     c.strikes = effect.form.strikes;
     c.ac = effect.form.ac;
     c.speed = effect.form.speed;
+    if (effect.form.size !== undefined) c.size = effect.form.size;
+    if (c.hp && c.hp.tempFrom !== undefined && c.hp.tempFrom !== null && c.hp.tempFrom === (effect.key ?? effect)) {
+        c.hp.temp = 0;
+        c.hp.tempFrom = null;
+    }
     effect.form = null;
     if (c.inForm === effect.key) c.inForm = null;
 }

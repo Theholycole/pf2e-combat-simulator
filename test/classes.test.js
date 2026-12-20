@@ -40,7 +40,9 @@ test("the witch's familiar (2026-12-20 suite review): beside the witch, never ac
     assert.equal(party.filter((c) => c.kind === "pc").length, 4);
     const result = simulate({ combatants: [...party.map((c) => ({ ...c, engagement: 1 })), { ...moderateCreature(5, "foe", "Foe"), engagement: 1 }] }, { morale: false, roundCap: 4 }, 1, { log: true });
     assert.ok(!(result.log ?? []).some((line) => line.startsWith(`${familiar.name} (`)), "no turn of its own");
-    assert.ok((result.log ?? []).some((line) => line.startsWith("Witch (") || /^\S+ \(\d+\/\d+ HP/.test(line)), "the PCs take theirs");
+    // (The witch itself takes its turns: its own line, by its name — Astra's review 2, not any creature's line.)
+    const witch = party.find((c) => c.id === "witch");
+    assert.ok((result.log ?? []).some((line) => line.startsWith(`${witch.name} (`)), "the witch takes its turns");
     assert.equal(result.party.find((c) => c.id === familiar.id).linked, true);
     assert.deepEqual(result.party.filter((c) => !c.linked).map((c) => c.id), ["fighter", "rogue", "witch", "cleric"]);
 });

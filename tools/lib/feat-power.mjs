@@ -12,8 +12,8 @@ import { SIM_WHY } from "./sim-why.mjs";
 import fs from "node:fs";
 import { createHash } from "node:crypto";
 
-import { pathToFileURL } from "node:url";
-import { requireSibling, siblingRoot } from "./siblings.mjs";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { optionalSibling, requireSibling, siblingRoot } from "./siblings.mjs";
 // (Each module's folder: FEAT_MODULE, ITEM_MODULE, KINETICIST_MODULE … if set, else beside the simulator's — siblings.mjs. As URLs ending in "/".)
 const rootURL = (root) => (root ? new URL(`${pathToFileURL(root).href.replace(/\/?$/, "/")}`) : null);
 const SIBLING_KIND = { "pf2e-automatic-kineticist-resolution": "kineticist", "pf2e-automatic-item-resolution": "item", "pf2e-automatic-feat-resolution": "feat" };
@@ -27,13 +27,12 @@ const { partyFor, classPartyFor, classesPartyFor, setClassPartyHook } = await im
 const { CLASS_SLUGS, classArmor, seatOf } = await import("../../src/engine/classes.js");
 const { withCompanion, mountUp, companionStats } = await import("../../src/engine/companions.js");
 const { compileFeat } = await import(new URL("src/compiler/index.js", FEAT_ROOT).href);
+// (2026-12-20, Astra's simulator review 2: an item module that's there but won't load is an error naming it, not a quiet null; none there,
+// null.)
 export const itemReaders = ITEM_ROOT ? await (async () => {
-    try {
-        const [move, rerolls, spend, fortune] = await Promise.all(["move", "rerolls", "spend", "fortune"].map((name) => import(new URL(`src/compiler/${name}.js`, ITEM_ROOT).href)));
-        return { movePlan: move.movePlan, rerollPlan: rerolls.rerollPlan, withSpend: spend.withSpend, rollTwicePlan: fortune.rollTwicePlan };
-    } catch {
-        return null;
-    }
+    const [move, rerolls, spend, fortune] = await Promise.all(["move", "rerolls", "spend", "fortune"].map((name) => optionalSibling("item", `src/compiler/${name}.js`)));
+    if (!move || !rerolls || !spend || !fortune) throw new Error(`The item module at ${fileURLToPath(ITEM_ROOT)} lacks src/compiler/move, rerolls, spend or fortune.js.`);
+    return { movePlan: move.movePlan, rerollPlan: rerolls.rerollPlan, withSpend: spend.withSpend, rollTwicePlan: fortune.rollTwicePlan };
 })() : null;
 const { featEntries, featInfo, meetsWielding, pcNeeds, requiredEffectFeat, requiredStances, withResolvedEffects, worthSomething } = await import("../../src/engine/feat-abilities.js");
 const { effectModel } = await import("../../src/engine/effects.js");
@@ -3256,13 +3255,8 @@ function passiveRulesEntry(doc, level, builtins) {
     return { spells: [], pools: {}, gap: null, played: "PF2e rules (always on)", situational: Boolean(rest.situational) };
 }
 
-let kineticistReader = null;
-try {
-    const KINETICIST_ROOT = SIBLING(["pf2e-automatic-kineticist-resolution", "PF2e AUTOMATIC KINETICIST RESOLUTION"]);
-    if (KINETICIST_ROOT) kineticistReader = await import(new URL("src/reader/impulse-reader.js", KINETICIST_ROOT).href);
-} catch {
-    kineticistReader = null;
-}
+// (An optional module: none there, no impulses; one chosen that's missing, or there but broken, an error naming it — Astra, 2026-12-20.)
+const kineticistReader = await optionalSibling("kineticist", "src/reader/impulse-reader.js");
 function impulsePlan(doc, level) {
     if (!kineticistReader || !(doc.system?.traits?.value ?? []).includes("impulse")) return null;
     let plan;
