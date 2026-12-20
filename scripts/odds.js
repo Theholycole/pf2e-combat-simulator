@@ -13,28 +13,36 @@ export async function predictOdds(combat, { runs = game.settings.get(MODULE_ID, 
     const { setup, overrides } = savedSetup(combat);
     const snapshot = await buildSnapshot(entriesFromCombat(combat), { setup, overrides, combat, moraleRules: moraleRulesSetting() });
     if (!snapshot.combatants.some((c) => c.side === "party" && c.kind === "pc")) return null;
-    const report = await runJob("batch", snapshot, { runs, seed: Math.floor(Math.random() * 2 ** 31), logSample: false, timeBudgetMs: 2500, minRuns: 80 });
+    // (2026-12-20, Astra's full review 4: from the fight as it stands, 20 rounds ahead — not to round 20.)
+    const report = await runJob("batch", snapshot, { runs, seed: Math.floor(Math.random() * 2 ** 31), logSample: false, timeBudgetMs: 2500, minRuns: 80, options: { forwardRounds: 20 } });
     return { snapshot, report };
 }
 
 export async function oddsCheck(combat = game.combat) {
+    // (2026-12-20, Astra's full review standards 1: the GM's, from the API too.)
+    if (!game.user?.isGM) return ui.notifications.warn("Combat Simulator is for the GM.");
     if (!combat) return ui.notifications.warn("Combat Simulator: no active encounter.");
     if (running) return;
     running = true;
     const started = Date.now();
+    // (Full review standards 2: the fight's place as the check starts — its log entry and label are that turn's, even if the tracker moves on.)
+    const at = { round: combat.round, turn: combat.turn, combatantId: combat.combatant?.id ?? null, started: combat.started };
     try {
         const predicted = await predictOdds(combat);
         if (!predicted) return ui.notifications.warn("Combat Simulator: no PCs in the encounter.");
         const { snapshot, report } = predicted;
         const runs = game.settings.get(MODULE_ID, "oddsRuns");
         // Kept for the real-fight log (in memory: see logger.js).
-        if (combat.started) rememberOdds(combat, report);
+        if (at.started) rememberOdds(combat, report, at);
         const seconds = ((Date.now() - started) / 1000).toFixed(1);
         const fights = report.runs;
-        const where = combat.started ? `round ${combat.round}` : "before the fight";
+        const moved = combat.round !== at.round || combat.turn !== at.turn;
+        const where = `${at.started ? `round ${at.round}` : "before the fight"}${moved ? " — the fight has moved on since" : ""}`;
+        const unresolved = Math.round((report.outcomes?.timeout ?? 0) * report.runs);
+        const open = unresolved ? `; <strong>${unresolved}</strong> of ${fights} unresolved after 20 more rounds` : "";
         const objective = report.objectiveRate !== null ? `, objective <strong>${Math.round(report.objectiveRate * 100)}%</strong>` : "";
         ChatMessage.create({
-            content: `<div class="pf2e-combat-sim-odds"><strong>Odds (${escape(where)})</strong>: party wins <strong>${Math.round(report.winRate * 100)}%</strong>${objective}; a PC goes down ${Math.round(report.anyPcDown * 100)}%, a PC dies ${Math.round(report.anyPcDeath * 100)}%. <span class="muted">${fights} fights in ${seconds}s</span></div>`,
+            content: `<div class="pf2e-combat-sim-odds"><strong>Odds (${escape(where)})</strong>: party wins <strong>${Math.round(report.winRate * 100)}%</strong>${objective}${open}; a PC goes down ${Math.round(report.anyPcDown * 100)}%, a PC dies ${Math.round(report.anyPcDeath * 100)}%. <span class="muted">${fights} fights in ${seconds}s</span></div>`,
             whisper: ChatMessage.getWhisperRecipients("GM").map((user) => user.id),
             speaker: { alias: "Combat Simulator" }
         });

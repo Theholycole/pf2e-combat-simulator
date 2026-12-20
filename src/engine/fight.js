@@ -21,7 +21,7 @@ import { chooseToggles } from "./toggles.js";
 import { allyAdvance, bannersInspiration, pincerAttack, setUp, strikeHard } from "./commander.js";
 import { shiftImmanence, sparkAtInitiative, transcend } from "./exemplar.js";
 import { isMapObjective, mapOutcome, pickUpItem, placeOnMap } from "./map-objectives.js";
-import { checkEscalations, dangerAtRoundEnd, setUpEscalations, soundGong, startDanger } from "./escalations.js";
+import { checkEscalations, dangerAtRoundEnd, restoreDangers, setUpEscalations, soundGong, startDanger } from "./escalations.js";
 import { activateHazard, disableHazard, isHazard, setUpHazards, triggererOf } from "./hazards.js";
 import { zoneTurn } from "./zones.js";
 import { activateSummons, summonTurnStart } from "./summons.js";
@@ -2683,7 +2683,13 @@ export function simulate(snapshot, options = {}, seed = 1, { log = false } = {})
     const resuming = Array.isArray(snapshot.order) && snapshot.order.length > 0 && snapshot.round > 0;
     if (resuming) {
         state.order = snapshot.order.filter((id) => state.byId.has(id));
-        state.initiative = new Map(state.order.map((id, index) => [id, state.order.length - index]));
+        // (2026-12-20, Astra's full review 3: the tracker's own scores when the snapshot has them, so an arrival's roll is set among them;
+        // else ranks.)
+        const scores = snapshot.initiative ?? null;
+        const scored = scores && state.order.every((id) => Number.isFinite(Number(scores[id])) && scores[id] !== null);
+        state.initiative = new Map(state.order.map((id, index) => [id, scored ? Number(scores[id]) : state.order.length - index]));
+        // (A danger that started before: going on, its rounds so far counted — it isn't started again.)
+        restoreDangers(state, snapshot.round, startDanger);
         for (const c of state.list) if (!state.order.includes(c.id) && c.status !== PENDING) insertArrival(state, c);
     } else {
         rollInitiative(state, snapshot);
@@ -2753,7 +2759,9 @@ export function simulate(snapshot, options = {}, seed = 1, { log = false } = {})
                 break;
             }
             if (checkEnd(state)) break;
-            if (state.round >= merged.roundCap) {
+            // (2026-12-20, Astra's full review 4: live odds look a set number of rounds ahead of where the fight is — forwardRounds; else
+            // the absolute cap.)
+            if (state.round >= (resuming && merged.forwardRounds ? Number(snapshot.round) - 1 + Number(merged.forwardRounds) : merged.roundCap)) {
                 finish(state, "timeout");
                 break;
             }

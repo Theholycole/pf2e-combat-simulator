@@ -2100,8 +2100,13 @@ export async function buildSnapshot(entries, { setup = {}, overrides = {}, fresh
         snapshot.round = combat.round;
         snapshot.turn = Math.max(0, combat.turn ?? 0);
         snapshot.order = combat.turns.map((turn) => turn.id).filter((id) => combatants.some((c) => c.id === id));
-        const current = combat.turns[combat.turn]?.id;
-        snapshot.turn = Math.max(0, snapshot.order.indexOf(current));
+        // (2026-12-20, Astra's full review 2: the current turn, or — when it's left out — the next included one this round; none left, past
+        // the end, so the round ends before the next begins.)
+        const at = Math.max(0, combat.turn ?? 0);
+        const next = combat.turns.slice(at).map((turn) => turn.id).find((id) => snapshot.order.includes(id));
+        snapshot.turn = next ? snapshot.order.indexOf(next) : snapshot.order.length;
+        // (Full review 3: the tracker's scores.)
+        snapshot.initiative = Object.fromEntries(combat.turns.filter((turn) => snapshot.order.includes(turn.id) && Number.isFinite(Number(turn.initiative)) && turn.initiative !== null).map((turn) => [turn.id, Number(turn.initiative)]));
     }
     return snapshot;
 }

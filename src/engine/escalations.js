@@ -146,6 +146,15 @@ function describeThen(state, then) {
     return then.kind;
 }
 
+// (2026-12-20, Astra's full review 1: resuming a fight — each danger whose rule fired already, going, with the round-ends it has had.)
+export function restoreDangers(state, round, start) {
+    for (const rule of state.escalation?.rules ?? []) {
+        if (rule.then?.kind !== "danger" || rule.fired === null || rule.fired === undefined) continue;
+        start(state, rule);
+        state.dangers.at(-1).rounds = Math.max(0, Number(round) - Number(rule.fired));
+    }
+}
+
 // Danger (E3): from its rule's round, at the end of each round, damage (with an
 // optional basic save) to everyone, one side, or everyone in a Region; it can
 // grow each round, and it lasts until the fight ends.

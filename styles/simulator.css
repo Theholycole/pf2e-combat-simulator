@@ -129,6 +129,7 @@
 
 /* Mid-brightness tones so the headline reads on both light and dark themes. */
 .pf2e-combat-sim .tone-safe { color: #43a047; }
+.pf2e-combat-sim .tone-unknown { color: #9e9e9e; }
 .pf2e-combat-sim .tone-fair { color: #7cb342; }
 .pf2e-combat-sim .tone-risky { color: #f59e0b; }
 .pf2e-combat-sim .tone-deadly { color: #ef5350; }

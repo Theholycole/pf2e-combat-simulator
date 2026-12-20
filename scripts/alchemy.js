@@ -94,6 +94,8 @@ function alchemistOf(chosen = null) {
 }
 
 export async function alchemyAdvice() {
+    // (2026-12-20, Astra's full review standards 1: off in this world → the GM's only.)
+    if (!enabled() && !game.user?.isGM) return ui.notifications.warn("Alchemical advice is off in this world.");
     const targets = [...game.user.targets].filter((token) => token.actor && token.actor.type !== "character");
     if (!targets.length) return ui.notifications.warn("Alchemical advice: target one or more monsters first.");
     return postAdvice(targets, { whisper: [game.user.id] });

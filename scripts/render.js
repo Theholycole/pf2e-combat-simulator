@@ -40,7 +40,12 @@ function renderReliability(reliability) {
 }
 
 export function renderSummary(report) {
-    const [tone, text] = verdict(report.winRate);
+    // (2026-12-20, Astra's full review 4: fights that didn't end aren't losses — counted apart, and no verdict when too few ended.)
+    const unresolved = Math.round((report.outcomes?.timeout ?? 0) * report.runs);
+    const resolved = report.runs - unresolved;
+    let [tone, text] = verdict(report.winRate);
+    if (unresolved && resolved < report.runs / 2) [tone, text] = ["unknown", `Unresolved: ${unresolved} of ${report.runs} fights hadn't ended when the simulation stopped — no verdict.`];
+    else if (unresolved) text += ` (${unresolved} of ${report.runs} fights didn't end; counted as not won.)`;
     const [low, high] = report.winInterval;
     const threat = report.threat ? `<span class="sim-threat threat-${report.threat.key}" title="PF2e's encounter rating: ${report.threat.xp} XP for ${report.threat.partySize} PCs of level ${report.threat.partyLevel}">PF2e: ${escape(report.threat.label)} (${report.threat.xp} XP)</span>` : "";
     return `

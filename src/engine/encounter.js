@@ -11,6 +11,16 @@ const THREATS = [
     ["extreme", "Extreme", 160, 40]
 ];
 
+// (2026-12-20, Astra's full review 6: GM Core's simple hazard XP — a fifth of a creature's; a complex hazard counts as a creature.)
+const SIMPLE_HAZARD_XP = { "-4": 2, "-3": 3, "-2": 4, "-1": 6, 0: 8, 1: 12, 2: 16, 3: 24, 4: 32 };
+export function hazardXp(level, partyLevel, complex) {
+    if (complex) return creatureXp(level, partyLevel);
+    const difference = level - partyLevel;
+    if (difference < -4) return 0;
+    if (difference > 4) return 32 + 8 * (difference - 4);
+    return SIMPLE_HAZARD_XP[difference];
+}
+
 export function creatureXp(level, partyLevel) {
     const difference = level - partyLevel;
     if (difference < -4) return 0;
@@ -22,7 +32,7 @@ export function threatRating(snapshot) {
     const pcs = snapshot.combatants.filter((c) => c.side === "party" && c.kind === "pc");
     const partyLevel = snapshot.partyLevel ?? (pcs.length ? Math.round(pcs.reduce((sum, c) => sum + c.level, 0) / pcs.length) : 1);
     const foes = snapshot.combatants.filter((c) => c.side === "foes" && c.kind !== "object" && c.status !== "dead");
-    const xp = foes.reduce((sum, c) => sum + creatureXp(c.level, partyLevel), 0);
+    const xp = foes.reduce((sum, c) => sum + (c.kind === "hazard" ? hazardXp(c.level, partyLevel, Boolean(c.hazard?.complex)) : creatureXp(c.level, partyLevel)), 0);
     const size = Math.max(1, pcs.length);
     let rating = THREATS[0];
     for (const threat of THREATS) if (xp >= threat[2] + (size - 4) * threat[3]) rating = threat;

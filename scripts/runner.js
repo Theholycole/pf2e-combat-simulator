@@ -1,7 +1,7 @@
 // Runs simulation jobs on a pool of Web Workers, one per spare core: each batch is split into slices of its fights, run
 // side by side, and put back in order, so the report is the one a single thread would give. Falls back to the main thread.
 
-import { COMPARE_PRESETS, adjustmentRunVariants, adjustmentsFromReports, batchReport, compareFromReports, moraleImpactFromReports, moraleImpactVariants, runAdjustments, runBatch, runCompare, runMoraleImpact } from "../src/engine/batch.js";
+import { COMPARE_PRESETS, adjustmentRunVariants, adjustmentsFromReports, batchReport, compareFromReports, moraleImpactFromReports, moraleImpactVariants, runAdjustments, runBatch, runCompare, runMoraleImpact, consecutivePrefix } from "../src/engine/batch.js";
 import { dangerFights, dangerSummary, mergeSummaries } from "../src/engine/danger-scale.js";
 
 const POOL_SIZE = Math.max(1, Math.min(8, (globalThis.navigator?.hardwareConcurrency ?? 2) - 1));
@@ -76,7 +76,10 @@ async function batchOnWorkers(snapshot, { runs = 500, seed = 1, options = {}, lo
     const slices = [];
     for (let from = 0; from < runs; from += size) slices.push([from, Math.min(runs, from + size)]);
     const parts = await Promise.all(slices.map(([from, to]) => runSlice(snapshot, { runs, seed, options, logSample, from, to, timeBudgetMs, minRuns: Math.ceil((minRuns * (to - from)) / runs) }, progress.slice())));
-    return batchReport(snapshot, parts.flat(), { seed, options, elapsedMs: Date.now() - started });
+    // (2026-12-20, Astra's full review standards 3: a timed batch keeps fights 0…n−1 only — the run a seed and a count replay — and drops
+    // later slices' fights past the first gap.)
+    const results = timeBudgetMs ? consecutivePrefix(parts.flat()) : parts.flat();
+    return batchReport(snapshot, results, { seed, options, elapsedMs: Date.now() - started });
 }
 
 // Progress over a job's batches: each slice reports its own count.

@@ -69,9 +69,9 @@ function memoryFor(combatId) {
     return fightMemory.get(combatId);
 }
 
-export function rememberOdds(combat, report) {
+export function rememberOdds(combat, report, at = null) {
     const odds = memoryFor(combat.id).odds;
-    odds.push({ round: combat.round, turn: combat.turn, winRate: report.winRate, anyPcDown: report.anyPcDown, runs: report.runs });
+    odds.push({ round: at?.round ?? combat.round, turn: at?.turn ?? combat.turn, ...(at?.combatantId ? { combatantId: at.combatantId } : {}), winRate: report.winRate, anyPcDown: report.anyPcDown, runs: report.runs, unresolved: Math.round((report.outcomes?.timeout ?? 0) * report.runs) });
     if (odds.length > 20) odds.shift();
 }
 

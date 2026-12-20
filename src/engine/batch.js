@@ -10,11 +10,13 @@ import { reliability, threatRating } from "./encounter.js";
 export const WIN_OUTCOMES = new Set(["decisive", "rout", "survived", "held", "escaped"]);
 const OUTCOMES = ["decisive", "rout", "survived", "held", "escaped", "defeat", "retreat", "timeout"];
 
-function interval(successes, runs) {
+// (2026-12-20, Astra's full review 5: Wilson's interval, which doesn't collapse to certainty at 0 or all.)
+export function interval(successes, runs) {
     if (!runs) return [0, 0];
-    const p = successes / runs;
-    const margin = 1.96 * Math.sqrt(p * (1 - p) / runs);
-    return [Math.max(0, p - margin), Math.min(1, p + margin)];
+    const z = 1.96, p = successes / runs, z2 = z * z;
+    const centre = (p + z2 / (2 * runs)) / (1 + z2 / runs);
+    const margin = (z / (1 + z2 / runs)) * Math.sqrt(p * (1 - p) / runs + z2 / (4 * runs * runs));
+    return [Math.max(0, centre - margin), Math.min(1, centre + margin)];
 }
 
 // timeBudgetMs: stop early once this much time has passed and at least minRuns
@@ -36,12 +38,20 @@ export function runFights(snapshot, { runs = 500, seed = 1, options = {}, logSam
     const started = Date.now();
     const count = to - from;
     for (let index = from; index < to; index++) {
-        results.push(simulate(prepared, runOptions, runSeed(seed, index), { log: logSample && index === 0 }));
+        results.push({ ...simulate(prepared, runOptions, runSeed(seed, index), { log: logSample && index === 0 }), index });
         const done = index - from + 1;
         if (onProgress && (done % 25 === 0 || done === count)) onProgress(done, count);
         if (timeBudgetMs && done >= minRuns && Date.now() - started > timeBudgetMs) break;
     }
     return results;
+}
+
+// A timed batch's fights 0…n−1 (the run its seed and count replay), dropping any past the first missing one (at least one kept).
+export function consecutivePrefix(results) {
+    const sorted = [...results].sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
+    let n = 0;
+    while (n < sorted.length && (sorted[n].index ?? n) === n) n++;
+    return sorted.slice(0, Math.max(n, 1));
 }
 
 // The report of a batch from its fights, in their order.
