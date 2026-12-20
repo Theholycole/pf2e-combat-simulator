@@ -57,3 +57,17 @@ for (const side of ["pc", "foe"]) {
         });
     }
 }
+
+test("a creature Delaying uses no reaction, its own or a spare, until it returns; then what it had", () => {
+    const fighter = actor("pc", "fighter");
+    fighter.spareReactions = [{ names: ["reactive strike"], count: 1, perEnemyTurn: true }];
+    const foe = actor("foe", "foe");
+    const state = { round: 1, list: [fighter, foe], log: [] };
+    startTurn(state, fighter);
+    fighter.delaying = { foeId: foe.id };
+    startTurn(state, foe);
+    assert.equal(canReact(fighter, "Aid"), false);
+    assert.equal(canReact(fighter, "Reactive Strike"), false);
+    fighter.delaying = null;
+    assert.equal(canReact(fighter, "Aid"), true);
+});
