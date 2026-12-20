@@ -16,6 +16,7 @@
 //                              against death and void effects), joined to the creature's saveBonuses while the effect lasts
 // }
 
+import { SIZES, sizeRank, spaceWidth, squaresAt, wallInside } from "./footprint.js";
 import { parseDamage } from "../../../pf2e-resolution-core/src/index.js";
 import { degreeDistribution } from "./checks.js";
 
@@ -804,21 +805,23 @@ function watchTemp(c) {
     });
 }
 
-// The largest size from the form's down to the creature's own whose space fits where it stands: on the map, clear of walls and of the other
-// creatures there (PF2e: a smaller size the form allows when there isn't room).
+// The size a form takes where the creature stands (PF2e: a smaller size the form allows when there isn't room). A form smaller than the
+// creature: always that. Larger: the largest from the form's down whose whole space is on the map, clear of blocked squares, of walls
+// inside it and of the other creatures' spaces (a rider in its mount's; sizes as any spelling, footprint.js). No map: the form's.
 const FORM_SIZES = ["tiny", "sm", "med", "lg", "huge", "grg"];
 function roomFor(state, c, size) {
+    const wanted = sizeRank(size);
+    const own = sizeRank(c.size);
+    if (wanted <= own) return size;
     const map = state?.map;
     if (!map || !c.square) return size;
-    // (Squares as grid.js counts them — not imported: grid.js reaches this module through abilities.js.)
-    const spaceAt = (x, y, n) => Array.from({ length: n * n }, (_, at) => [x + (at % n), y + Math.floor(at / n)]);
-    const width = (index) => (index <= 2 ? 1 : index - 1);
-    const own = Math.max(0, FORM_SIZES.indexOf(c.size));
-    const others = new Set((state.list ?? []).filter((other) => other !== c && other.status === "active" && other.square).flatMap((other) => spaceAt(other.square[0], other.square[1], other.mountSpace ? 0 : width(Math.max(0, FORM_SIZES.indexOf(other.size)))).map(([x, y]) => `${x},${y}`)));
-    for (let index = FORM_SIZES.indexOf(size); index > own; index--) {
-        const squares = spaceAt(c.square[0], c.square[1], width(index));
-        const fits = squares.every(([x, y]) => x >= 0 && y >= 0 && x < map.width && y < map.height && !map.blocked?.has(`${x},${y}`) && !others.has(`${x},${y}`));
-        if (fits) return FORM_SIZES[index];
+    const others = new Set((state.list ?? []).filter((other) => other !== c && other.status === "active" && other.square && !other.mountSpace)
+        .flatMap((other) => squaresAt(other.square[0], other.square[1], spaceWidth(other.size))));
+    for (let rank = wanted; rank > own; rank--) {
+        const n = spaceWidth(SIZES[rank]);
+        const [x, y] = c.square;
+        const fits = squaresAt(x, y, n).every((square) => { const [sx, sy] = square.split(",").map(Number); return sx < map.width && sy < map.height && !map.blocked?.has(square) && !others.has(square); }) && !wallInside(map.walls, x, y, n);
+        if (fits) return FORM_SIZES[rank];
     }
     return c.size;
 }

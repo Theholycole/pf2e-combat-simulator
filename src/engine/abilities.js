@@ -7,14 +7,8 @@
 import { summonSpec } from "./summons.js";
 import { conditionHeld, hydraAlive } from "./creature-rules.js";
 
-const SIZES = ["tiny", "small", "medium", "large", "huge", "gargantuan"];
-const SIZE_WORDS = { tiny: "tiny", sm: "small", med: "medium", lg: "large", huge: "huge", grg: "gargantuan" };
-
-// A size ("med", "medium", "lg" …) as a number: tiny 0 … gargantuan 5; medium when unknown.
-export function sizeRank(size) {
-    const index = SIZES.indexOf(SIZE_WORDS[size] ?? size);
-    return index < 0 ? 2 : index;
-}
+import { SIZES, SIZE_WORDS, sizeRank } from "./footprint.js";
+export { sizeRank };
 
 // Adds an ability compiled as { builtin } to a combatant spec (the snapshot's
 // or a test's). name: the ability's name. Returns false for a builtin the

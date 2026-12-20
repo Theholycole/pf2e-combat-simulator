@@ -13,7 +13,7 @@
 //   heights; and more the fight reads (battlefields.js). A creature's z: the height in feet its space's bottom is at (its ground's, or
 //   higher flying or climbing); creatures without one stand at 0.
 
-import { sizeRank } from "./abilities.js";
+import { spaceWidth } from "./footprint.js";
 
 export const SQUARE_FEET = 5;
 const key = (x, y) => `${x},${y}`;
@@ -24,8 +24,7 @@ const edge = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 export function spaceOf(c) {
     // (2026-11-05, mounted combat: a rider is in every square of its mount's space — companions.js mount.)
     if (c?.mountSpace) return c.mountSpace;
-    const rank = sizeRank(c?.size);
-    return rank <= 2 ? 1 : rank - 1;
+    return spaceWidth(c?.size);
 }
 
 // PF2e's count for dx squares across and dy down: every second diagonal 10 feet. (2026-10-22: and dz up — the same count again between
