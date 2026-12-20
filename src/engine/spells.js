@@ -3983,7 +3983,9 @@ export function rollCount(state, formula) {
 
 // After a Strike hits: riders its Strike lists (Grab, Knockdown, Push). Free
 // ones (Improved Grab) happen at once; the others can be the creature's next action.
-export function triggerRiders(state, attacker, target, strike, degree = SUCCESS) {
+export function triggerRiders(state, attacker, target, strike, degree = SUCCESS, { reaction = false, active = isActive(target) } = {}) {
+    // (A next action — not off a reaction or at a creature no longer up; a free automatic one, either way.)
+    const nextAction = !reaction && active;
     // (Several follow-ups the Strike allows, each a way of one ability (Wicked Bite's, B78): all ready, the planner picks.)
     let ready = null;
     for (const [index, spell] of (attacker.spells ?? []).entries()) {
@@ -4005,6 +4007,7 @@ export function triggerRiders(state, attacker, target, strike, degree = SUCCESS)
                     if (isActive(target)) castSpell(state, attacker, index, [target.id]);
                     continue;
                 }
+                if (!nextAction) continue;
                 if (ready) (ready.also ??= []).push(index);
                 else ready = attacker.riderReady = { index, targetId: target.id, degree };
             }
@@ -4022,8 +4025,9 @@ export function triggerRiders(state, attacker, target, strike, degree = SUCCESS)
         if (!(trigger.on ?? ["success", "criticalSuccess"]).includes(DEGREE_NAMES[degree])) continue;
         // (Its results by the Strike's degree, "Enfeebled 1 (or Enfeebled 2 on a critical hit)": that degree, B66.)
         const byStrike = spell.plan?.resolution?.check?.statistic === "strike";
-        if (trigger.cost === "free") castSpell(state, attacker, index, [target.id], undefined, byStrike ? { forcedDegree: degree } : {});
-        else attacker.riderReady = { index, targetId: target.id };
+        // (At a creature the hit just dropped too — B316's evenDown.)
+        if (trigger.cost === "free") castSpell(state, attacker, index, [target.id], undefined, { ...(byStrike ? { forcedDegree: degree } : {}), ...(active ? {} : { evenDown: true }) });
+        else if (nextAction) attacker.riderReady = { index, targetId: target.id };
     }
 }
 

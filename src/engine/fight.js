@@ -168,7 +168,7 @@ function createState(snapshot, options, seed, withLog) {
     };
     if (!options.heroPoints) for (const c of list) c.heroPoints = 0;
     // Grab, Knockdown and Push after a hit (spells.js resolves them).
-    state.onStrikeHit = (attacker, target, strike, degree) => triggerRiders(state, attacker, target, strike, degree);
+    state.onStrikeHit = (attacker, target, strike, degree, how) => triggerRiders(state, attacker, target, strike, degree, how);
     // (B118, Hellish Revenge: an ability used out of its turn, at the targets the planner likes best.)
     state.pickCastNow = (c, spellIndices) => bestCastNow(state, c, spellIndices);
     // Poison Weapon (B72): the poison's affliction on the creature hit.
@@ -990,13 +990,30 @@ function endTurn(state, c) {
     c.orderActive = false;
     // (2026-11-07, Desperate Finisher: its last action done, one more press — a melee Strike at its multiple attack penalty (reaction); no
     // reactions until its next turn. Played when a foe stands beside it and the Strike isn't hopeless — its third attack or less.)
+    // (2026-12-20, Astra's full review 8: "a single action that has the press trait and that you know" — one of its 1-action press Strike
+    // activities with no move and a requirement met; none known, none used.)
     if (c.desperateFinisher && c.status === ACTIVE && canAct(c) && (c.attacksThisTurn ?? 0) >= 1 && (c.attacksThisTurn ?? 0) <= 2 && canReact(c, "Desperate Finisher")) {
-        const strike = (c.strikes ?? []).find((entry) => entry.melee && strikeUsable(c, entry));
-        const foe = strike && state.list.find((other) => other.side !== c.side && isActive(other) && sameMelee(c, other));
-        if (foe) {
+        const presses = (c.charges ?? []).map((charge, index) => ({ charge, index })).filter(({ charge }) => charge.press && Number(charge.actions ?? 1) === 1 && !charge.strides && !charge.needs && !charge.after && !charge.coverFire && !charge.pool
+            && (!charge.requires || charge.requires === "prone") && !(charge.oncePerTurn && c.usedThisTurn?.has(charge.name)) && !(charge.flourish && c.usedThisTurn?.has("flourish"))
+            && !(charge.oncePerFight && c.chargesUsed?.has(charge.name)) && !(charge.recharge && (c.chargeUntil?.get(charge.name) ?? 0) > state.round) && charge.range !== "ranged");
+        let pick = null;
+        for (const { charge, index } of presses) {
+            const strikeIndex = (c.strikes ?? []).findIndex((entry) => entry.melee && strikeUsable(c, entry) && (!charge.strike || entry.name === charge.strike));
+            if (strikeIndex < 0) continue;
+            const foe = state.list.find((other) => other.side !== c.side && isActive(other) && sameMelee(c, other)
+                && (charge.requires !== "prone" || other.cond?.prone) && (!charge.targetTraits || charge.targetTraits.some((trait) => (other.traits ?? []).includes(trait))));
+            if (foe) { pick = { charge, index, strikeIndex, foe }; break; }
+        }
+        if (pick) {
+            const { charge, strikeIndex, foe } = pick;
             spendReaction(c, "Desperate Finisher");
-            state.log?.push(`  ${c.name} uses Desperate Finisher`);
-            performStrike(state, c, foe, strike);
+            state.log?.push(`  ${c.name} uses Desperate Finisher: ${charge.name}`);
+            if (charge.oncePerTurn) c.usedThisTurn?.add(charge.name);
+            if (charge.flourish) c.usedThisTurn?.add("flourish");
+            if (charge.oncePerFight) (c.chargesUsed ??= new Set()).add(charge.name);
+            const used = chargeOn(c, charge, foe.id);
+            if (used.recharge) (c.chargeUntil ??= new Map()).set(used.name, state.round + rollCount(state, used.recharge));
+            performStrike(state, c, foe, chargeStrike(c.strikes[strikeIndex], used));
             c.reactionLocks = [...(c.reactionLocks ?? []), { by: c.id, spell: "Desperate Finisher", untilRound: state.round + 1, ownTurn: true, sustained: false }];
         }
     }

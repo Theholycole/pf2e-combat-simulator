@@ -321,6 +321,16 @@ export function stanceHeld(c, requires) {
     const label = (text) => String(text ?? "").toLowerCase().replace(/^self:/, "").replace(/^(?:effect|stance): /, "");
     return (c.effects ?? []).some((effect) => names.includes(label(effect.key)) || names.includes(label(effect.model?.name)));
 }
+// An action that only makes its target off-guard to the user's attacks, each degree alike or nothing.
+function offGuardToMeOnly(spell) {
+    const rows = Object.values(spell.plan?.resolution?.outcomes ?? {});
+    const effects = rows.flatMap((row) => row?.effects ?? []);
+    if (!effects.length) return false;
+    if (rows.some((row) => (row?.damage ?? []).length || row?.healing)) return false;
+    return effects.every((effect) => effect.kind === "condition" && effect.slug === "off-guard" && effect.scope?.against === "actor" && effect.scope?.uses == null);
+}
+// Off-guard to this creature's attacks already, every attack, not used up.
+const alreadyOffGuardToMe = (target, c) => (target.offGuardTo ?? []).some((entry) => entry.attacker === c.id && !entry.bonus && entry.attacks !== "melee" && entry.uses == null);
 const stanceRequirement = (requires) => typeof requires === "string" && requires.startsWith("stance:");
 
 function distanceTo(pos, other, place = null) {
@@ -1430,7 +1440,10 @@ function expandSpells(env) {
             // (U17: an item's action, as that action.)
             const sized = SIZE_LIMITED.has(spell.kind === "basic" ? spell.plan?.source?.slug ?? String(spell.name ?? "").toLowerCase() : spell.itemAction?.slug ?? null)
                 ? sets.filter((entry) => entry.targets.every((target) => target.side === c.side || sizeRank(target.size) <= sizeRank(c.size) + 1)) : sets;
-            for (const set of spell.plan?.needs ? sized.filter((entry) => entry.targets.every((target) => target.side === c.side || targetNeedsMet(c, target, spell.plan.needs))) : sized) {
+            // (2026-12-20, Astra's full review 7: an action whose only effect is off-guard to its user's attacks — Instant Opening, Feint —
+            // not spent again on a foe already off-guard to them for as long, every use.)
+            const fresh = offGuardToMeOnly(spell) ? sized.filter((entry) => !entry.targets.every((target) => target.side !== c.side && alreadyOffGuardToMe(target, c))) : sized;
+            for (const set of spell.plan?.needs ? fresh.filter((entry) => entry.targets.every((target) => target.side === c.side || targetNeedsMet(c, target, spell.plan.needs))) : fresh) {
                 let gain = 0;
                 const damage = { ...node.damage };
                 for (const { target, damage: expected, worth, heal, benefit, breaks = 0 } of ctx.spellEffect(index, spell, set.targets, node.attacks, actions)) {

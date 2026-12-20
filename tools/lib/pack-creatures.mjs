@@ -96,6 +96,9 @@ function otherSpeeds(system) {
     return { ...(speed("fly") > 0 ? { flySpeed: speed("fly") } : {}), ...(speed("swim") > 0 ? { swimSpeed: speed("swim") } : {}), ...(Number.isFinite(con) ? { con } : {}) };
 }
 
+const deadlyOf = (traits) => { const found = traits.map((trait) => /^deadly-(\d*)d(\d+)$/.exec(trait)).find(Boolean); return found ? { dice: Number(found[1]) || 1, die: Number(found[2]) } : null; };
+const fatalOf = (traits) => { const found = traits.map((trait) => /^fatal-d(\d+)$/.exec(trait)).find(Boolean); return found ? Number(found[1]) : null; };
+
 export function combatant(npc) {
     const system = npc.system;
     const strikes = [];
@@ -136,6 +139,10 @@ export function combatant(npc) {
             // As the live snapshot reads them (C14, C16).
             ...(Number(traits.find((trait) => /^reload-\d+$/.test(trait))?.split("-")[1]) > 0 ? { reload: Number(traits.find((trait) => /^reload-\d+$/.test(trait)).split("-")[1]) } : {}),
             ...(traits.includes("concussive") ? { concussive: true } : {}),
+            // (2026-12-20, Astra's full review 10: deadly and fatal, as the live snapshot's PF2e critical formula carries them — "deadly-d10",
+            // "deadly-2d10", "fatal-d8".)
+            ...(deadlyOf(traits) ? { deadly: deadlyOf(traits) } : {}),
+            ...(fatalOf(traits) ? { fatal: fatalOf(traits) } : {}),
             ...(weaponAmmo(item, weapon) ? { ammoType: weaponAmmo(item, weapon) } : {}),
             // (As the live snapshot: a firearm or a crossbow for the gunslinger's and "firearm Strike" abilities — before 2026-10-16 none
             // offline; U14: a crossbow marked, not a firearm for a spellgun.)

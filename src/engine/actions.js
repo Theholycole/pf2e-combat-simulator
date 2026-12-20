@@ -1238,7 +1238,9 @@ function strikeOnce(state, attacker, target, strike, { reaction = false, trigger
     // Draconic Momentum: a critical hit recharges the breath weapon.
     if (critical && attacker.momentum && !attacker.suppressMomentum) rechargeOnCritical(state, attacker);
     // Grab, Knockdown and Push follow a hit (free ones at once, the others as the next action).
-    if (!reaction && isActive(target)) state.onStrikeHit?.(attacker, target, strike, degree);
+    // (2026-12-20, Astra's full review 9: a Strike's automatic riders — Death Strike, Energy Drain — go off on a reaction's hit and on a
+    // hit that drops the target too; only follow-ups that take an action of the turn need an ordinary Strike and a target still up.)
+    if (target.status !== DEAD && target.status !== FLED) state.onStrikeHit?.(attacker, target, strike, degree, { reaction: Boolean(reaction), active: isActive(target) });
     // Blood Frenzy, Hungry Rage (B65): bleed damage it deals to a living creature, its named Strike's damage on one.
     if (dealt > 0 && isActive(attacker) && !["undead", "construct"].some((trait) => (target.traits ?? []).includes(trait))) {
         const bleeds = instances.some((instance) => instance.type === "bleed" && instance.amount > 0);
