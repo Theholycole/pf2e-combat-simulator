@@ -72,13 +72,26 @@ function runSlice(snapshot, settings, onProgress) {
 // The odds check's time budget and minimum count apply to each slice by its share.
 async function batchOnWorkers(snapshot, { runs = 500, seed = 1, options = {}, logSample = true, timeBudgetMs = null, minRuns = 50 } = {}, progress) {
     const started = Date.now();
-    const size = Math.ceil(runs / POOL_SIZE);
-    const slices = [];
-    for (let from = 0; from < runs; from += size) slices.push([from, Math.min(runs, from + size)]);
-    const parts = await Promise.all(slices.map(([from, to]) => runSlice(snapshot, { runs, seed, options, logSample, from, to, timeBudgetMs, minRuns: Math.ceil((minRuns * (to - from)) / runs) }, progress.slice())));
+    const sliced = (start, end) => {
+        const size = Math.ceil((end - start) / POOL_SIZE);
+        const slices = [];
+        for (let from = start; from < end; from += size) slices.push([from, Math.min(end, from + size)]);
+        return slices;
+    };
     // (2026-12-20, Astra's full review standards 3: a timed batch keeps fights 0…n−1 only — the run a seed and a count replay — and drops
-    // later slices' fights past the first gap.)
-    const results = timeBudgetMs ? consecutivePrefix(parts.flat()) : parts.flat();
+    // later fights past the first gap. Batch 11 spec 5: its first minRuns fights run first, untimed, split across the workers, so that
+    // minimum is always kept whole; the rest then run on the time budget.)
+    let results;
+    if (timeBudgetMs) {
+        const floor = Math.min(runs, Math.max(1, minRuns));
+        const first = await Promise.all(sliced(0, floor).map(([from, to]) => runSlice(snapshot, { runs, seed, options, logSample, from, to, timeBudgetMs: null, minRuns: to - from }, progress.slice())));
+        const left = Math.max(0, timeBudgetMs - (Date.now() - started));
+        const rest = floor < runs && left > 0 ? await Promise.all(sliced(floor, runs).map(([from, to]) => runSlice(snapshot, { runs, seed, options, logSample: false, from, to, timeBudgetMs: left, minRuns: 0 }, progress.slice()))) : [];
+        results = consecutivePrefix([...first.flat(), ...rest.flat()]);
+    } else {
+        const parts = await Promise.all(sliced(0, runs).map(([from, to]) => runSlice(snapshot, { runs, seed, options, logSample, from, to, timeBudgetMs, minRuns: Math.ceil((minRuns * (to - from)) / runs) }, progress.slice())));
+        results = parts.flat();
+    }
     return batchReport(snapshot, results, { seed, options, elapsedMs: Date.now() - started });
 }
 

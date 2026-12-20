@@ -39,19 +39,31 @@ function renderReliability(reliability) {
         <ul>${reliability.reasons.map((reason) => `<li>${escape(reason)}</li>`).join("")}</ul></div>`;
 }
 
+// (2026-12-20, Astra's batch 11 spec 4: one reading of a forecast for every place it's shown or kept — fights won, lost and unresolved
+// counted; "unresolved" with no verdict when fewer than half ended.)
+export function oddsStatus({ winRate, runs, unresolved = 0 }) {
+    const won = Math.round((winRate ?? 0) * runs);
+    const resolved = runs - unresolved;
+    const verdictless = unresolved > 0 && resolved < runs / 2;
+    const counts = `${won} won, ${resolved - won} lost, ${unresolved} unresolved of ${runs}`;
+    return { won, lost: resolved - won, unresolved, runs, verdictless, counts,
+        headline: verdictless ? `unresolved — ${counts}` : `party wins ${Math.round((winRate ?? 0) * 100)}%${unresolved ? ` (${counts})` : ""}` };
+}
+export const unresolvedOf = (report) => Math.round((report.outcomes?.timeout ?? 0) * report.runs);
+
 export function renderSummary(report) {
     // (2026-12-20, Astra's full review 4: fights that didn't end aren't losses — counted apart, and no verdict when too few ended.)
-    const unresolved = Math.round((report.outcomes?.timeout ?? 0) * report.runs);
-    const resolved = report.runs - unresolved;
+    const unresolved = unresolvedOf(report);
+    const status = oddsStatus({ winRate: report.winRate, runs: report.runs, unresolved });
     let [tone, text] = verdict(report.winRate);
-    if (unresolved && resolved < report.runs / 2) [tone, text] = ["unknown", `Unresolved: ${unresolved} of ${report.runs} fights hadn't ended when the simulation stopped — no verdict.`];
+    if (status.verdictless) [tone, text] = ["unknown", `Unresolved: ${status.counts} — too few fights ended for a verdict.`];
     else if (unresolved) text += ` (${unresolved} of ${report.runs} fights didn't end; counted as not won.)`;
     const [low, high] = report.winInterval;
     const threat = report.threat ? `<span class="sim-threat threat-${report.threat.key}" title="PF2e's encounter rating: ${report.threat.xp} XP for ${report.threat.partySize} PCs of level ${report.threat.partyLevel}">PF2e: ${escape(report.threat.label)} (${report.threat.xp} XP)</span>` : "";
     return `
     <div class="sim-headline tone-${tone}">
-        <div class="big">${pct(report.winRate)}</div>
-        <div><strong>Party wins</strong> ${threat} <span class="muted">(95% range ${pct(low)}–${pct(high)}, ${report.runs} fights)</span><br>${escape(text)}</div>
+        <div class="big">${status.verdictless ? "?" : pct(report.winRate)}</div>
+        <div><strong>${status.verdictless ? "Unresolved" : "Party wins"}</strong> ${threat} <span class="muted">(95% range ${pct(low)}–${pct(high)}, ${report.runs} fights)</span><br>${escape(text)}</div>
     </div>
     ${renderReliability(report.reliability)}
     <div class="sim-stats">

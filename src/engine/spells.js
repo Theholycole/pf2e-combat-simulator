@@ -3984,11 +3984,22 @@ export function rollCount(state, formula) {
 // After a Strike hits: riders its Strike lists (Grab, Knockdown, Push). Free
 // ones (Improved Grab) happen at once; the others can be the creature's next action.
 export function triggerRiders(state, attacker, target, strike, degree = SUCCESS, { reaction = false, active = isActive(target) } = {}) {
-    // (A next action — not off a reaction or at a creature no longer up; a free automatic one, either way.)
-    const nextAction = !reaction && active;
+    // (A next action — not off a reaction or at a creature no longer up; a free automatic one, either way. Batch 11 spec 6: read again
+    // before each rider — an earlier one may have dropped or killed it — and a paid follow-up readied for it dropped once it's down.)
+    let nextAction = !reaction && active;
     // (Several follow-ups the Strike allows, each a way of one ability (Wicked Bite's, B78): all ready, the planner picks.)
     let ready = null;
+    const recheck = () => {
+        const up = isActive(target);
+        if (!up && active) {
+            nextAction = false;
+            if (attacker.riderReady?.targetId === target.id) { attacker.riderReady = null; ready = null; }
+        }
+        // (Dead or gone: nothing more lands on it. Down by the hit itself: free riders still do, B316's evenDown.)
+        return target.status !== DEAD && target.status !== "fled";
+    };
     for (const [index, spell] of (attacker.spells ?? []).entries()) {
+        if (!recheck()) break;
         const trigger = spell.plan?.trigger;
         // A follow-up to a Strike that hit ("last action was a successful claw Strike"): ready as the next action.
         const follow = trigger?.followUp;
@@ -4026,9 +4037,11 @@ export function triggerRiders(state, attacker, target, strike, degree = SUCCESS,
         // (Its results by the Strike's degree, "Enfeebled 1 (or Enfeebled 2 on a critical hit)": that degree, B66.)
         const byStrike = spell.plan?.resolution?.check?.statistic === "strike";
         // (At a creature the hit just dropped too — B316's evenDown.)
-        if (trigger.cost === "free") castSpell(state, attacker, index, [target.id], undefined, { ...(byStrike ? { forcedDegree: degree } : {}), ...(active ? {} : { evenDown: true }) });
+        if (trigger.cost === "free") castSpell(state, attacker, index, [target.id], undefined, { ...(byStrike ? { forcedDegree: degree } : {}), ...(isActive(target) ? {} : { evenDown: true }) });
         else if (nextAction) attacker.riderReady = { index, targetId: target.id };
     }
+    // (And after the last: a rider that dropped it takes back what was readied for it.)
+    recheck();
 }
 
 // Auras (Frightful Presence): when the fight starts, each enemy in range is

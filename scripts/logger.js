@@ -7,6 +7,7 @@
 
 import { MODULE_ID, actorKind, readFlag, savedSetup, sideOf } from "./snapshot.js";
 import { predictOdds } from "./odds.js";
+import { oddsStatus, unresolvedOf } from "./render.js";
 import { OUTCOMES, guessOutcome } from "../src/engine/calibration.js";
 import { escape } from "../src/html.js";
 
@@ -51,6 +52,9 @@ async function predictAtStart(combat) {
         anyPcDeath: report.anyPcDeath,
         averageRounds: report.averageRounds,
         runs: report.runs,
+        // (Batch 11: unresolved fights and whether it had a verdict kept, for the log and calibration.)
+        unresolved: unresolvedOf(report),
+        verdictless: oddsStatus({ winRate: report.winRate, runs: report.runs, unresolved: unresolvedOf(report) }).verdictless,
         threat: report.threat,
         reliability: report.reliability?.level ?? null,
         leans: report.reliability?.leans ?? null,
@@ -71,7 +75,7 @@ function memoryFor(combatId) {
 
 export function rememberOdds(combat, report, at = null) {
     const odds = memoryFor(combat.id).odds;
-    odds.push({ round: at?.round ?? combat.round, turn: at?.turn ?? combat.turn, ...(at?.combatantId ? { combatantId: at.combatantId } : {}), winRate: report.winRate, anyPcDown: report.anyPcDown, runs: report.runs, unresolved: Math.round((report.outcomes?.timeout ?? 0) * report.runs) });
+    odds.push({ round: at?.round ?? combat.round, turn: at?.turn ?? combat.turn, ...(at?.combatantId ? { combatantId: at.combatantId } : {}), winRate: report.winRate, anyPcDown: report.anyPcDown, runs: report.runs, unresolved: unresolvedOf(report), verdictless: oddsStatus({ winRate: report.winRate, runs: report.runs, unresolved: unresolvedOf(report) }).verdictless });
     if (odds.length > 20) odds.shift();
 }
 
@@ -119,7 +123,7 @@ function finalState(combat) {
 
 function dialogContent(state, guess) {
     const prediction = state.prediction
-        ? `<p>Predicted when it began: the party wins <strong>${Math.round(state.prediction.winRate * 100)}%</strong>, a PC goes down ${Math.round(state.prediction.anyPcDown * 100)}%${state.prediction.threat ? ` (PF2e: ${escape(state.prediction.threat.label)})` : ""}.</p>`
+        ? `<p>Predicted when it began: <strong>${escape(oddsStatus({ winRate: state.prediction.winRate, runs: state.prediction.runs ?? 0, unresolved: state.prediction.unresolved ?? 0 }).headline)}</strong>, a PC goes down ${Math.round(state.prediction.anyPcDown * 100)}%${state.prediction.threat ? ` (PF2e: ${escape(state.prediction.threat.label)})` : ""}.</p>`
         : `<p class="muted">No prediction was made when this encounter began, so it will be logged without one.</p>`;
     const outcomes = OUTCOMES
         // An outcome only its own objective can end a fight with.

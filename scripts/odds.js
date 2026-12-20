@@ -3,7 +3,7 @@
 import { MODULE_ID, buildSnapshot, entriesFromCombat, moraleRulesSetting, savedSetup } from "./snapshot.js";
 import { rememberOdds } from "./logger.js";
 import { runJob } from "./runner.js";
-import { renderAdjustments, renderSummary } from "./render.js";
+import { oddsStatus, renderAdjustments, renderSummary, unresolvedOf } from "./render.js";
 import { escape } from "../src/html.js";
 
 let running = false;
@@ -38,11 +38,10 @@ export async function oddsCheck(combat = game.combat) {
         const fights = report.runs;
         const moved = combat.round !== at.round || combat.turn !== at.turn;
         const where = `${at.started ? `round ${at.round}` : "before the fight"}${moved ? " — the fight has moved on since" : ""}`;
-        const unresolved = Math.round((report.outcomes?.timeout ?? 0) * report.runs);
-        const open = unresolved ? `; <strong>${unresolved}</strong> of ${fights} unresolved after 20 more rounds` : "";
+        const status = oddsStatus({ winRate: report.winRate, runs: report.runs, unresolved: unresolvedOf(report) });
         const objective = report.objectiveRate !== null ? `, objective <strong>${Math.round(report.objectiveRate * 100)}%</strong>` : "";
         ChatMessage.create({
-            content: `<div class="pf2e-combat-sim-odds"><strong>Odds (${escape(where)})</strong>: party wins <strong>${Math.round(report.winRate * 100)}%</strong>${objective}${open}; a PC goes down ${Math.round(report.anyPcDown * 100)}%, a PC dies ${Math.round(report.anyPcDeath * 100)}%. <span class="muted">${fights} fights in ${seconds}s</span></div>`,
+            content: `<div class="pf2e-combat-sim-odds"><strong>Odds (${escape(where)})</strong>: <strong>${escape(status.headline)}</strong>${status.unresolved ? " after 20 more rounds" : ""}${objective}; a PC goes down ${Math.round(report.anyPcDown * 100)}%, a PC dies ${Math.round(report.anyPcDeath * 100)}%. <span class="muted">${fights} fights in ${seconds}s</span></div>`,
             whisper: ChatMessage.getWhisperRecipients("GM").map((user) => user.id),
             speaker: { alias: "Combat Simulator" }
         });

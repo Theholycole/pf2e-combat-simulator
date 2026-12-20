@@ -65,10 +65,11 @@ function buckets(pairs) {
 export function calibrate(entries, { onlyReliable = false } = {}) {
     const predicted = entries.filter((entry) => entry.prediction && entry.actual?.outcome)
         .filter((entry) => !onlyReliable || entry.prediction.reliability !== "low");
-    const winPairs = predicted.map((entry) => [entry.prediction.winRate, isWin(entry.actual.outcome) ? 1 : 0]);
+    // (Batch 11: a forecast with no verdict — most of its fights unresolved — isn't scored as a win rate.)
+    const winPairs = predicted.filter((entry) => !entry.prediction.verdictless).map((entry) => [entry.prediction.winRate, isWin(entry.actual.outcome) ? 1 : 0]);
     const downPairs = predicted.map((entry) => [entry.prediction.anyPcDown, entry.actual.pcs.some((pc) => pc.down) ? 1 : 0]);
     const deathPairs = predicted.map((entry) => [entry.prediction.anyPcDeath, entry.actual.pcs.some((pc) => pc.died) ? 1 : 0]);
-    const surprises = predicted
+    const surprises = predicted.filter((entry) => !entry.prediction.verdictless)
         .map((entry) => ({ entry, miss: Math.abs(entry.prediction.winRate - (isWin(entry.actual.outcome) ? 1 : 0)) }))
         .filter(({ miss }) => miss >= 0.7)
         .sort((a, b) => b.miss - a.miss)
