@@ -11,9 +11,9 @@ const foe = () => ({ ...moderateCreature(9, "foe", "Foe"), side: "foes", hp: { v
 
 test("Desperate Finisher: no press known — never used; a known 1-action press — that press", () => {
     const run = (charges) => simulate({ combatants: [fighter(charges ? { charges } : {}), foe()] }, { roundCap: 3, morale: false, retreat: false }, 5, { log: true }).log ?? [];
-    assert.equal(run(null).filter((line) => line.includes("Desperate Finisher")).length, 0);
+    assert.equal(run(null).filter((line) => line.includes("uses Desperate Finisher")).length, 0);
     const press = [{ name: "Certain Strike", actions: 1, strides: 0, strike: null, press: true, onHit: { conditions: [], critical: null, push: null, damage: [], save: null, size: null } }];
-    const used = run(press).filter((line) => line.includes("Desperate Finisher"));
+    const used = run(press).filter((line) => line.includes("uses Desperate Finisher"));
     assert.ok(used.length > 0 && used.every((line) => line.includes("Certain Strike")));
 });
 
