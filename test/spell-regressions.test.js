@@ -1,11 +1,12 @@
 import test from "node:test";
+import { siblingHref } from "../tools/lib/siblings.mjs";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 
 import { simulate } from "../src/engine/fight.js";
 import { martialParty, moderateCreature } from "../src/engine/benchmarks.js";
 
-const SPELLS = "../../PF2e AUTOMATIC SPELL RESOLUTION/src/compiler/index.js";
+const SPELLS = siblingHref("spell", "src/compiler/index.js");
 const PACKS = `${process.env.HOME}/.local/share/FoundryVTT/Data/systems/pf2e/packs`;
 const available = existsSync(new URL(SPELLS, import.meta.url)) && existsSync(`${PACKS}/pathfinder-bestiary`);
 
@@ -13,7 +14,7 @@ const available = existsSync(new URL(SPELLS, import.meta.url)) && existsSync(`${
 // gave the fight a persistent-damage condition with no damage, and the planner's estimate of it crashed the fight: the Night Hag, the annis hag.)
 test("a spell linking PF2e's Persistent Damage condition beside its own persistent damage is cast without a crash", { skip: !available && "the spell module or PF2e's packs not found" }, async () => {
     const { compileAbility } = await import(SPELLS);
-    const { readDocuments } = await import("../../PF2e AUTOMATIC ABILITY RESOLUTION/tools/leveldb.mjs");
+    const { readDocuments } = await import(siblingHref("ability", "tools/leveldb.mjs"));
     // (The Night Hag's own copy, from the first bestiary: its text links the condition.)
     const hag = readDocuments(`${PACKS}/pathfinder-bestiary`).find((doc) => doc.collection === "actors" && doc.name === "Night Hag");
     const spell = hag.items.find((item) => item.type === "spell" && item.name === "Spellwrack");

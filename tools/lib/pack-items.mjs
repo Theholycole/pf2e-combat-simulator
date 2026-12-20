@@ -1,43 +1,19 @@
 // U1 (2026-10-15), consumables for the bestiary tools: a creature's potions, elixirs, talismans and the like, compiled by the item module
 // (read only) into the simulator's item entries (src/adapter/items.js), with the PF2e effects they apply modelled at the item's level.
 // Without the item module beside the simulator, none.
-const I = decodeURIComponent(new URL("../../../PF2e AUTOMATIC ITEM RESOLUTION", import.meta.url).pathname);
-let compiler = null;
-try {
-    compiler = await import(`${I}/src/compiler/index.js`);
-} catch {
-    compiler = null;
-}
+// (Absent: none. There but broken: an error, not a quiet "none".)
+const { optionalSibling } = await import("./siblings.mjs");
+const compiler = await optionalSibling("item", "src/compiler/index.js");
 // (An item the spell module acts on — Djezet Dose, an item spellshape — isn't the item module's, as live: its claims(item), pure.)
-let claims = null;
-try {
-    ({ claims } = await import(new URL("../../../PF2e AUTOMATIC SPELL RESOLUTION/src/compiler/item-claims.js", import.meta.url).href));
-} catch {
-    claims = null;
-}
+const claims = (await optionalSibling("spell", "src/compiler/item-claims.js"))?.claims ?? null;
 const { basicActions, readDocuments, PACK_ROOT } = await import("./pack-creatures.mjs");
 const { bombRider, hasTrigger, itemEntry, itemFortune, itemReduceTrigger, itemStrikeActivity, itemTriggered, verifiedPlan } = await import("../../src/adapter/items.js");
 // (2026-10-16: ammunition, PF2e's "ammo" items, through the item module's compileActivations — Big Rock Bullet, Rattling Bolt.)
-let compileActivations = null;
-try {
-    ({ compileActivations } = await import(`${I}/src/compiler/permanent.js`));
-} catch {
-    compileActivations = null;
-}
+const compileActivations = (await optionalSibling("item", "src/compiler/permanent.js"))?.compileActivations ?? null;
 // (U22: a bomb's riders, the item module's compileBomb.)
-let compileBomb = null;
-try {
-    ({ compileBomb } = await import(`${I}/src/compiler/bombs.js`));
-} catch {
-    compileBomb = null;
-}
+const compileBomb = (await optionalSibling("item", "src/compiler/bombs.js"))?.compileBomb ?? null;
 // (A third-party item's own Effect only when its rules match its text: the item module's check, as its live play.)
-let verifyEffectRules = null;
-try {
-    ({ verifyEffectRules } = await import(`${I}/src/compiler/verify-effect.js`));
-} catch {
-    verifyEffectRules = null;
-}
+const verifyEffectRules = (await optionalSibling("item", "src/compiler/verify-effect.js"))?.verifyEffectRules ?? null;
 const { effectModel } = await import("../../src/engine/effects.js");
 const { canCast, isUtility } = await import("../../src/engine/spells.js");
 const { levelDC } = await import("../../src/engine/checks.js");

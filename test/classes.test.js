@@ -23,10 +23,26 @@ test("every class has a PC at every level, with its seat in the standard party",
             assert.ok(c.hp.max > 0 && c.ac > 10 + level && c.strikes.length > 0, `${slug} ${level}`);
         }
         const party = classParty(slug, 5, { spell: fake });
-        assert.equal(party.length, slug === "summoner" ? 5 : 4);
+        // (Four PCs. Beside them, a companion that's the PC's own — the summoner's eidolon, the witch's familiar —, never a fifth PC.)
+        const pcs = party.filter((c) => c.kind === "pc" && !c.familiar && !c.companionOf && !c.sharesHpWith);
+        assert.equal(pcs.length, 4, slug);
+        assert.equal(party.length - pcs.length, { summoner: 1, witch: 1 }[slug] ?? 0, `${slug}: its own companions only`);
         assert.ok(party.some((c) => c.id === slug));
         assert.ok(["fighter", "rogue", "wizard", "cleric"].includes(seatOf(slug)));
     }
+});
+
+test("the witch's familiar (2026-12-20 suite review): beside the witch, never acting, scored as linked to it, not as a fifth PC", () => {
+    const party = classParty("witch", 5, { spell: fake });
+    const familiar = party.find((c) => c.familiar);
+    assert.equal(familiar.familiar.masterId, "witch");
+    assert.equal(familiar.acts, false);
+    assert.equal(party.filter((c) => c.kind === "pc").length, 4);
+    const result = simulate({ combatants: [...party.map((c) => ({ ...c, engagement: 1 })), { ...moderateCreature(5, "foe", "Foe"), engagement: 1 }] }, { morale: false, roundCap: 4 }, 1, { log: true });
+    assert.ok(!(result.log ?? []).some((line) => line.startsWith(`${familiar.name} (`)), "no turn of its own");
+    assert.ok((result.log ?? []).some((line) => line.startsWith("Witch (") || /^\S+ \(\d+\/\d+ HP/.test(line)), "the PCs take theirs");
+    assert.equal(result.party.find((c) => c.id === familiar.id).linked, true);
+    assert.deepEqual(result.party.filter((c) => !c.linked).map((c) => c.id), ["fighter", "rogue", "witch", "cleric"]);
 });
 
 test("the four standard classes are the standard party's own PCs", () => {

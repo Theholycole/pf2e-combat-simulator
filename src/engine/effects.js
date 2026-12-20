@@ -445,6 +445,8 @@ function effectModelAt(item, { rank = 1, conditionSlug = () => null, chosen = nu
         // aspect form — the module's "AspectForm" rule —: aspectFormsAt.)
         if (rule.key === "BattleForm" || rule.key === "AspectForm") {
             const forms = rule.key === "BattleForm" ? [battleFormAt(rule, rank)] : aspectFormsAt(rule, rank, item?.system?.rules ?? []);
+            // (An aspect with no Strikes of its own — Pest Shift — or whose forms are a feat's list — Untamed Aspect Shift: not a form the fight can play.)
+            if (rule.key === "AspectForm" && !forms.length) unsupported.add(typeof rule.forms === "string" ? "AspectForm (forms from feats)" : "AspectForm (no Strikes)");
             for (const form of forms) (model.battleForms ??= []).push(form);
             model.battleForm ??= forms[0] ?? null;
             continue;
@@ -598,7 +600,9 @@ export function battleFormAt(rule, rank = 1) {
 // Strikes the aspect's choices give — "aspect-form:demon", "corpse:d8" … —, each with the Strikes every choice has; resolveForm settles
 // the DC.
 const CHOICE_TOKEN = (term) => typeof term === "string" && !/^self:|^battle-form|^parent:/.test(term);
+// (2026-12-20, Magic+ 1.4.3: "base", "choices" and "patches" in place of "overrides" — aspectFormsFromBase. Effects made before it keep the old.)
 export function aspectFormsAt(rule, rank, rules = []) {
+    if (rule?.base && !rule?.overrides) return aspectFormsFromBase(rule, rank, rules);
     const value = rule?.overrides ?? {};
     const choices = new Map(rules.filter((each) => each?.key === "ChoiceSet" && Array.isArray(each.choices) && each.flag).map((each) => [each.flag, each.choices.map((choice) => choice?.value).filter((choice) => typeof choice === "string")]));
     const typeOf = (text) => {
@@ -629,6 +633,92 @@ export function aspectFormsAt(rule, rank, rules = []) {
     const base = { ac: { fromDC: 0 }, tempHp: numericValue(temp?.value, rank) ?? 0, size: null, speed: numericValue(value.speeds?.land, rank) };
     const forms = sets.length ? sets.map((set) => ({ ...base, strikes: [...shared, ...strikes.filter((strike) => strike.when.join("|") === set)].map(({ when, ...strike }) => strike) })) : [{ ...base, strikes: shared.map(({ when, ...strike }) => strike) }];
     return forms.filter((form) => form.strikes.length);
+}
+
+// The 1.4.3 aspect, as the module resolves it while shifting (resolveAspect): tier 0–3 at ranks 1, 3, 7 and 10; @dice 1–4 by tier; AC the aspect
+// DC ({ fromDC: 0 }, its battle-form modifier DC − 10); Strikes at @attack (DC − 10) unless the Strike names its own, @dice of its die,
+// + @rank (or its own bonus), + the rank again from 3rd (its unarmedDamage); temporary HP rank × (2 + 0/1/2/4 by tier + its hpPerRank); size
+// medium, large, huge, gargantuan by tier (or as the aspect fixes it). base, then each patch whose predicate holds, merged in order. One form
+// per option of the "aspect-form" choice (one form when it has none); every other visible select takes its first option, as a default
+// would, and a damage type left unchosen is bludgeoning, as the module's. Strikes come at the caster's own if higher (ownIfHigher), which
+// resolveForm doesn't know: the module's.
+const ASPECT_SIZES = ["tiny", "sm", "med", "lg", "huge", "grg"];
+const ASPECT_SHIFT_SIZES = ["med", "lg", "huge", "grg"];
+const ASPECT_HP_TIER = [0, 1, 2, 4];
+const rollValue = (options, key) => {
+    for (const option of options) if (option.startsWith(`${key}:`) && Number.isFinite(Number(option.slice(key.length + 1)))) return Number(option.slice(key.length + 1));
+    return null;
+};
+export function aspectPredicate(predicate, options) {
+    const term = (each) => {
+        if (typeof each === "string") return each.startsWith("not:") ? !options.has(each.slice(4)) : options.has(each);
+        if (!each || typeof each !== "object") return false;
+        if (each.not !== undefined) return !term(each.not);
+        if (each.or) return each.or.some(term);
+        if (each.and) return each.and.every(term);
+        if (each.nor) return !each.nor.some(term);
+        for (const [op, test] of [["gte", (a, b) => a >= b], ["gt", (a, b) => a > b], ["lte", (a, b) => a <= b], ["lt", (a, b) => a < b], ["eq", (a, b) => a === b]]) {
+            if (!Array.isArray(each[op])) continue;
+            const [left, right] = each[op].map((side) => (typeof side === "number" ? side : rollValue(options, side) ?? Number(side)));
+            return Number.isFinite(left) && Number.isFinite(right) && test(left, right);
+        }
+        return false;
+    };
+    return [].concat(predicate ?? []).every(term);
+}
+export function aspectFormula(text, vars, fallback = 0) {
+    if (typeof text === "number") return text;
+    if (text === undefined || text === null || text === "") return fallback;
+    const expression = String(text).replace(/@(\w+)/g, (match, name) => (Number.isFinite(vars[name]) ? `(${vars[name]})` : "NaN")).replace(/\b(floor|ceil|max|min|round|abs)\(/g, "Math.$1(");
+    if (!/^[\d\s+\-*/().,Mathflorceiaxnudbs]*$/.test(expression)) return fallback;
+    try { const value = Function(`"use strict"; return (${expression});`)(); return Number.isFinite(value) ? Math.round(value) : fallback; } catch { return fallback; }
+}
+function aspectFormsFromBase(rule, rank, rules = []) {
+    const tier = rank >= 10 ? 3 : rank >= 7 ? 2 : rank >= 3 ? 1 : 0;
+    const vars = { rank, tier, dice: [1, 2, 3, 4][tier], level: Math.max(1, 2 * rank - 1), attack: 0, dc: 10 };
+    const choices = (rule.choices ?? []).filter((choice) => choice?.flag);
+    const primary = choices.find((choice) => choice.type === "select" && choice.rollOption === "aspect-form");
+    const picks = primary ? (primary.options ?? []).map((option) => option?.value).filter((value) => typeof value === "string") : [null];
+    const forms = [];
+    for (const pick of picks) {
+        const options = new Set(["aspect", `aspect:${rule.slug}`, "aspect:mode:shift", `aspect:rank:${rank}`, `aspect:tier:${tier}`]);
+        const selections = {};
+        for (const choice of choices) {
+            if (choice.type !== "select" || !aspectPredicate(choice.predicate, options)) continue;
+            const value = choice === primary ? pick : (choice.options ?? []).map((option) => option?.value).find((each) => typeof each === "string");
+            if (value === undefined) continue;
+            selections[choice.flag] = value;
+            for (const prefix of [`aspect:${choice.flag}`, ...(choice.rollOption ? [choice.rollOption] : [])]) options.add(`${prefix}:${value}`);
+        }
+        const merged = { strikes: {}, speeds: {}, hpPerRank: 0, size: { ...(rule.size ?? {}) } };
+        for (const part of [rule.base ?? {}, ...(rule.patches ?? []).filter((patch) => aspectPredicate(patch.predicate, options))]) {
+            Object.assign(merged.strikes, part.strikes ?? {});
+            for (const [kind, speed] of Object.entries(part.speeds ?? {})) if (typeof speed !== "object" || speed === null) merged.speeds[kind] = speed;
+            merged.hpPerRank += Number(part.hpPerRank ?? 0) || 0;
+            Object.assign(merged.size, part.size ?? {});
+        }
+        const inject = (text) => String(text ?? "").replace(/\{choice\|(\w+)\}/g, (match, flag) => selections[flag] ?? "").trim();
+        const strikes = Object.entries(merged.strikes).filter(([, spec]) => spec && aspectPredicate(spec.predicate, options)).map(([name, spec]) => {
+            const traits = [...new Set([].concat(spec.traits ?? ["unarmed"]).map(inject).filter(Boolean))];
+            const modifier = spec.modifier ?? "@attack";
+            const bonus = /@attack/.test(String(modifier)) ? { fromDC: -10 + aspectFormula(modifier, vars) } : aspectFormula(modifier, vars, null);
+            return {
+                name: spec.label ?? name,
+                bonus,
+                dice: Math.max(1, aspectFormula(spec.dice ?? "@dice", vars, 1)),
+                die: Number(String(spec.die ?? "d6").replace(/^d/, "")) || 6,
+                damageBonus: aspectFormula(spec.bonus ?? "@rank", vars) + (rank >= 3 ? rank : 0),
+                type: inject(spec.damageType) || "bludgeoning",
+                melee: !spec.range && !traits.some((trait) => /^range|^thrown/.test(trait)),
+                traits
+            };
+        });
+        if (!strikes.length) continue;
+        const size = merged.size.fixed ?? ASPECT_SHIFT_SIZES[Math.min(tier, ASPECT_SHIFT_SIZES.length - 1)];
+        const land = merged.speeds.land === undefined ? null : aspectFormula(merged.speeds.land, vars, null);
+        forms.push({ ac: { fromDC: 0 }, tempHp: rank * (2 + ASPECT_HP_TIER[tier] + merged.hpPerRank), size: ASPECT_SIZES.includes(size) ? size : null, speed: land, choice: pick, strikes });
+    }
+    return forms;
 }
 
 // A battle form's AC: a number, PF2e's formula with @actor.level ("15 + @actor.level"), or { fromDC } on the caster's spell DC.

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { applyEffect, effectBenefit, effectModel, numericValue, removeEffect } from "../src/engine/effects.js";
+import { applyEffect, aspectFormsAt, aspectPredicate, effectBenefit, effectModel, numericValue, removeEffect } from "../src/engine/effects.js";
 import { createFightState } from "../src/engine/fight.js";
 import { moderateCreature, martialParty } from "../src/engine/benchmarks.js";
 import { armorClass, saveModifier, statusPenalty } from "../src/engine/combatant.js";
@@ -172,4 +172,66 @@ test("B315 a constant Haste: the creature is quickened as the fight starts, for 
     const r = state.byId.get("reaper");
     assert.equal(r.cond.quickened, true);
     assert.equal((r.timers ?? []).length, 0, "no timer ends it");
+});
+
+// (2026-12-20, Magic+ 1.4.3's AspectForm: base, choices and patches. Shaped as Fiend Shift NtuTEQoDNpPqOkUL; no install needed.)
+const FIEND_143 = { name: "Spell Effect: Fiend Shift", system: { duration: { value: 1, unit: "minutes" }, rules: [{ key: "AspectForm", slug: "fiend", label: "Fiend Aspect",
+    base: { traits: ["fiend"], weaknesses: [{ type: "holy", value: "@rank" }], speeds: { land: 25 }, strikes: { primary: { label: "Primary Fiend Attack", die: "d6", damageType: "{choice|damageType}" } } },
+    choices: [
+        { type: "select", flag: "aspectChoice", rollOption: "aspect-form", options: [{ value: "daemon" }, { value: "devil" }] },
+        { type: "select", flag: "damageType", options: [{ value: "piercing" }, { value: "slashing" }] },
+        { type: "select", flag: "devilTrait", rollOption: "devilTrait", predicate: ["aspect-form:devil"], options: [{ value: "agile" }, { value: "ranged" }] },
+        { type: "select", flag: "devilType", predicate: ["aspect-form:devil"], options: [{ value: "fire" }, { value: "piercing" }] }
+    ],
+    patches: [
+        { predicate: ["aspect-form:daemon"], strikes: { daemon: { label: "Secondary Daemon Attack", die: "d4", damageType: "piercing", traits: ["unarmed", "agile"] } } },
+        { predicate: ["aspect-form:devil"], strikes: { "devil-agile": { label: "Secondary Devil Attack", die: "d4", damageType: "{choice|devilType}", traits: ["unarmed", "agile"], predicate: ["devilTrait:agile"] }, "devil-range": { label: "Ranged Devil Attack", die: "d4", damageType: "{choice|devilType}", range: { max: 30 }, predicate: ["devilTrait:ranged"] } } },
+        { predicate: ["aspect-form:devil", { gte: ["aspect:rank", 4] }], hpPerRank: 1 }
+    ] }] } };
+
+test("Magic+ 1.4.3 aspect forms (base, choices, patches): one form per aspect, its Strikes by tier, AC and attack from the DC, its HP and size", () => {
+    const at = (rank) => Object.fromEntries(aspectFormsAt(FIEND_143.system.rules[0], rank).map((form) => [form.choice, form]));
+    const one = at(1);
+    assert.deepEqual(Object.keys(one), ["daemon", "devil"]);
+    assert.deepEqual(one.daemon.strikes.map((strike) => [strike.name, strike.dice, strike.die, strike.damageBonus, strike.type, strike.melee]), [["Primary Fiend Attack", 1, 6, 1, "piercing", true], ["Secondary Daemon Attack", 1, 4, 1, "piercing", true]]);
+    assert.deepEqual(one.daemon.strikes[0].bonus, { fromDC: -10 });
+    assert.deepEqual(one.daemon.ac, { fromDC: 0 });
+    assert.deepEqual([one.daemon.tempHp, one.daemon.size, one.daemon.speed], [2, "med", 25]);
+    // A choice only its aspect sees takes its first option: the devil's agile fire Strike, not the ranged one.
+    assert.deepEqual(one.devil.strikes.map((strike) => [strike.name, strike.type]), [["Primary Fiend Attack", "piercing"], ["Secondary Devil Attack", "fire"]]);
+    // Tier 1 at 4th: 2 dice, + rank + rank again; HP 4 × (2 + 1); large. A patch from 4th: the devil's hpPerRank.
+    const four = at(4);
+    assert.deepEqual([four.daemon.strikes[0].dice, four.daemon.strikes[0].damageBonus, four.daemon.tempHp, four.daemon.size], [2, 8, 12, "lg"]);
+    assert.equal(four.devil.tempHp, 16);
+    assert.deepEqual([at(7).daemon.strikes[0].dice, at(10).daemon.strikes[0].dice, at(10).daemon.size], [3, 4, "grg"]);
+});
+
+test("Magic+ 1.4.3 aspect forms played: the best aspect taken, AC and Strikes from the casting's DC, gone at the end", () => {
+    const [fighter] = martialParty(7);
+    const state = createFightState({ combatants: [{ ...fighter, band: "near" }, { ...moderateCreature(7, "foe", "Foe"), band: "near" }] });
+    const pc = state.byId.get("fighter");
+    const model = effectModel(FIEND_143, { rank: 4 });
+    assert.deepEqual(model.unsupported, []);
+    assert.equal(model.battleForms.length, 2);
+    const before = { strikes: pc.strikes, ac: pc.ac };
+    const effect = applyEffect(state, pc, model, pc, { formDC: 40 });
+    assert.equal(pc.inForm, effect.key);
+    assert.ok(pc.strikes.some((strike) => /Fiend/.test(strike.name)));
+    assert.equal(pc.ac, Math.max(40, before.ac), "the DC as its AC, or its own if higher");
+    assert.equal(pc.hp.temp >= 12, true);
+    removeEffect(pc, effect);
+    assert.equal(pc.strikes, before.strikes);
+    assert.equal(pc.ac, before.ac);
+    assert.equal(pc.inForm, null);
+});
+
+test("Magic+ 1.4.3 aspects no fight can play are reported: no Strikes (Pest Shift), forms from feats (Untamed Aspect Shift)", () => {
+    const pest = effectModel({ name: "Spell Effect: Pest Shift", system: { rules: [{ key: "AspectForm", slug: "pest", base: { speeds: { land: 20 } }, choices: [], patches: [] }] } }, { rank: 4 });
+    assert.deepEqual(pest.unsupported, ["AspectForm (no Strikes)"]);
+    assert.equal(pest.battleForm, null);
+    const untamed = effectModel({ name: "Spell Effect: Untamed Aspect Shift", system: { rules: [{ key: "AspectForm", slug: "untamed", forms: "flags.pf2e.wildShapeAspects", choices: [] }] } }, { rank: 4 });
+    assert.deepEqual(untamed.unsupported, ["AspectForm (forms from feats)"]);
+    assert.equal(aspectPredicate([{ gte: ["aspect:rank", 4] }], new Set(["aspect:rank:4"])), true);
+    assert.equal(aspectPredicate([{ gte: ["aspect:rank", 4] }], new Set(["aspect:rank:3"])), false);
+    assert.equal(aspectPredicate([{ not: "a" }, "b"], new Set(["b"])), true);
 });

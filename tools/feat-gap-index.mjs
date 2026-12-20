@@ -15,12 +15,13 @@ const { CLASS_SLUGS } = await import("../src/engine/classes.js");
 // (2026-11-07: a combo feat — only basic actions — is rated from its actions, not in fights: tools/combo-feats.mjs, docs/combo-feats.md.)
 const { COMBOS, comboValue } = await import("./combo-feats.mjs");
 const COMBO_VALUE = new Map(COMBOS.map((entry) => [entry.name, comboValue(entry)]));
-const FEAT_ROOT = path.resolve(process.env.FEAT_MODULE ?? new URL("../../pf2e-automatic-feat-resolution", import.meta.url).pathname);
+import { requireSibling } from "./lib/siblings.mjs";
+const FEAT_ROOT = requireSibling("feat");
 const { compileFeat } = await import(path.join(FEAT_ROOT, "src/compiler/index.js"));
 const { turnTrigger } = await import(path.join(FEAT_ROOT, "src/compiler/turn-reminders.js"));
 const { eventTrigger, preRollTrigger, ownUseTrigger } = await import(path.join(FEAT_ROOT, "src/compiler/event-reminders.js"));
 // A kineticist impulse feat the kineticist module (pf2e-automatic-kineticist-resolution) reads plays from there, not the feat module.
-const KIN_ROOT = path.resolve(process.env.KINETICIST_MODULE ?? new URL("../../pf2e-automatic-kineticist-resolution", import.meta.url).pathname);
+const KIN_ROOT = requireSibling("kineticist");
 const readImpulse = fs.existsSync(path.join(KIN_ROOT, "src/reader/impulse-reader.js")) ? (await import(path.join(KIN_ROOT, "src/reader/impulse-reader.js"))).readImpulse : null;
 const impulseRead = (doc, level) => {
     if (!readImpulse || !(doc.system?.traits?.value ?? []).includes("impulse")) return false;

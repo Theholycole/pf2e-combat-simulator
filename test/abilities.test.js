@@ -1,4 +1,5 @@
 import test from "node:test";
+import { siblingHref } from "../tools/lib/siblings.mjs";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 
@@ -10,7 +11,7 @@ import { DOWN, canMove, gripPenalty, offGuardTo, strikeUsable } from "../src/eng
 import { applyAuras, canCast, castSpell, expireTimers, spellExpectation, targetSets } from "../src/engine/spells.js";
 
 // Abilities compiled by the ability module from PF2e's own packs (read only).
-const ABILITIES = "../../PF2e AUTOMATIC ABILITY RESOLUTION/src/compiler/index.js";
+const ABILITIES = siblingHref("ability", "src/compiler/index.js");
 const PACKS = `${process.env.HOME}/.local/share/FoundryVTT/Data/systems/pf2e/packs`;
 const available = existsSync(new URL(ABILITIES, import.meta.url)) && existsSync(`${PACKS}/actions`) && existsSync(`${PACKS}/pathfinder-monster-core`);
 const skip = !available && "the ability module or PF2e's packs not found";
@@ -18,7 +19,7 @@ const skip = !available && "the ability module or PF2e's packs not found";
 let compiled = null;
 async function abilities() {
     if (compiled) return compiled;
-    const { readDocuments } = await import("../../PF2e AUTOMATIC ABILITY RESOLUTION/tools/leveldb.mjs");
+    const { readDocuments } = await import(siblingHref("ability", "tools/leveldb.mjs"));
     const { compileBasicActions, compileMonsterAbility } = await import(ABILITIES);
     const basicActions = compileBasicActions(readDocuments(`${PACKS}/actions`).filter((doc) => doc.collection === "items"));
     const npcs = readDocuments(`${PACKS}/pathfinder-monster-core`).filter((doc) => doc.collection === "actors" && doc.type === "npc");

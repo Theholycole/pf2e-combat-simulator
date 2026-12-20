@@ -1,4 +1,5 @@
 import test from "node:test";
+import { siblingHref } from "../tools/lib/siblings.mjs";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 
@@ -748,10 +749,10 @@ test("U16: Oil of Swiftness — quickened for the minute, its extra action from 
 
 // U17 (2026-10-16; the item module's plan.action): an item used as part of one of PF2e's actions — the Alchemists+ plants.
 const BASIC_PACKS = `${process.env.HOME}/.local/share/FoundryVTT/Data/systems/pf2e/packs`;
-const basicsAvailable = existsSync(`${BASIC_PACKS}/actions`) && existsSync(new URL("../../PF2e AUTOMATIC ABILITY RESOLUTION/src/compiler/index.js", import.meta.url));
+const basicsAvailable = existsSync(`${BASIC_PACKS}/actions`) && existsSync(new URL(siblingHref("ability", "src/compiler/index.js"), import.meta.url));
 test("U17: a plant used as part of a Grapple — PF2e's Grapple at the higher of its user's Athletics and the item's +5; a choice of actions not yet", { skip: !basicsAvailable && "the ability module or PF2e's packs not found" }, async () => {
-    const { readDocuments } = await import("../../PF2e AUTOMATIC ABILITY RESOLUTION/tools/leveldb.mjs");
-    const { compileBasicActions } = await import("../../PF2e AUTOMATIC ABILITY RESOLUTION/src/compiler/index.js");
+    const { readDocuments } = await import(siblingHref("ability", "tools/leveldb.mjs"));
+    const { compileBasicActions } = await import(siblingHref("ability", "src/compiler/index.js"));
     const basics = compileBasicActions(readDocuments(`${BASIC_PACKS}/actions`).filter((doc) => doc.collection === "items"));
     const flytrap = { modelVersion: 13, source: { name: "Test Flytrap", slug: "test-flytrap" }, rank: 1, traits: ["alchemical", "consumable", "plant"], activation: { time: "1", traits: [] }, builtin: "item-action", automation: { level: "automatic" },
         targeting: { target: "the creature targeted", range: null, area: null }, trigger: { event: "use" }, action: { slug: "grapple", name: "Grapple", bonus: null, minimum: { value: 5, skill: "athletics" }, targeted: true, basic: basics.grapple }, item: { ...itemInfo("other", 1), recipient: "user" } };

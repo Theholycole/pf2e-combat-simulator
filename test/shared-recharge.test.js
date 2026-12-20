@@ -1,4 +1,5 @@
 import test from "node:test";
+import { siblingHref } from "../tools/lib/siblings.mjs";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 
@@ -9,7 +10,7 @@ import { canCast, castPlan } from "../src/engine/spells.js";
 
 // One recharge for abilities that share it (B318, 2026-10-21; the ability module reads "This ability and X can't be used again until … in 1d4
 // rounds" and "can't use A or B again" into sharesRecharge). Synthetic wording.
-const ABILITIES = new URL("../../PF2e AUTOMATIC ABILITY RESOLUTION/src/compiler/index.js", import.meta.url);
+const ABILITIES = new URL(siblingHref("ability", "src/compiler/index.js"), import.meta.url);
 const skip = !existsSync(ABILITIES) && "the ability module not found";
 
 test("shareRecharges: a chain to its end; two that name each other, the first name of the two", () => {

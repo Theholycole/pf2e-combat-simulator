@@ -1,4 +1,5 @@
 import test from "node:test";
+import { siblingHref } from "../tools/lib/siblings.mjs";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 
@@ -13,7 +14,7 @@ import { engage, sameMelee } from "../src/engine/space.js";
 
 // Monster abilities the engine plays as its own rules ({ builtin }), and the
 // ones compiled from PF2e's packs (Swallow Whole, Trample, Stench).
-const ABILITIES = "../../PF2e AUTOMATIC ABILITY RESOLUTION/src/compiler/index.js";
+const ABILITIES = siblingHref("ability", "src/compiler/index.js");
 const PACKS = `${process.env.HOME}/.local/share/FoundryVTT/Data/systems/pf2e/packs`;
 const available = existsSync(new URL(ABILITIES, import.meta.url)) && existsSync(`${PACKS}/pathfinder-monster-core`);
 const skip = !available && "the ability module or PF2e's packs not found";
@@ -21,7 +22,7 @@ const skip = !available && "the ability module or PF2e's packs not found";
 let compiled = null;
 async function packAbilities() {
     if (compiled) return compiled;
-    const { readDocuments } = await import("../../PF2e AUTOMATIC ABILITY RESOLUTION/tools/leveldb.mjs");
+    const { readDocuments } = await import(siblingHref("ability", "tools/leveldb.mjs"));
     const { compileBasicActions, compileMonsterAbility } = await import(ABILITIES);
     const basicActions = compileBasicActions(readDocuments(`${PACKS}/actions`).filter((doc) => doc.collection === "items"));
     const npcs = readDocuments(`${PACKS}/pathfinder-monster-core`).filter((doc) => doc.collection === "actors" && doc.type === "npc");
@@ -597,7 +598,7 @@ test("Strike activities: Wrestle knocks a grabbed creature prone on a hit; a sav
 
 test("Engulf: an engulfed creature Escapes against the listed DC, not the monster's Athletics DC", { skip }, async () => {
     const { basic } = await packAbilities();
-    const { readDocuments } = await import("../../PF2e AUTOMATIC ABILITY RESOLUTION/tools/leveldb.mjs");
+    const { readDocuments } = await import(siblingHref("ability", "tools/leveldb.mjs"));
     const { compileMonsterAbility } = await import(ABILITIES);
     const tarData = readDocuments(`${PACKS}/pathfinder-monster-core`).find((doc) => doc.collection === "actors" && doc.name === "Living Tar");
     const engulf = compileMonsterAbility(tarData.items.find((item) => item.name === "Engulf"), { actor: tarData });
@@ -617,7 +618,7 @@ test("Engulf: an engulfed creature Escapes against the listed DC, not the monste
 
 test("Engulf holds as many as fit in its space: a Medium engulfer one Medium creature (no damage for one that doesn't fit), a Large one four", { skip }, async () => {
     const { basic } = await packAbilities();
-    const { readDocuments } = await import("../../PF2e AUTOMATIC ABILITY RESOLUTION/tools/leveldb.mjs");
+    const { readDocuments } = await import(siblingHref("ability", "tools/leveldb.mjs"));
     const { compileMonsterAbility } = await import(ABILITIES);
     const mouther = readDocuments(`${PACKS}/pathfinder-bestiary`).find((doc) => doc.collection === "actors" && doc.name === "Gibbering Mouther");
     const engulf = compileMonsterAbility(mouther.items.find((item) => item.name === "Engulf"), { actor: mouther });
@@ -1752,7 +1753,7 @@ test("Knocking Sweep: a Trip at each enemy in its reach, at the penalty it start
 });
 
 test("Consume Fear: temporary Hit Points as a creature near it stops being frightened (2026-10-11, B76)", { skip }, async () => {
-    const { readDocuments } = await import("../../PF2e AUTOMATIC ABILITY RESOLUTION/tools/leveldb.mjs");
+    const { readDocuments } = await import(siblingHref("ability", "tools/leveldb.mjs"));
     const { compileMonsterAbility } = await import(ABILITIES);
     const dragonDoc = readDocuments(`${PACKS}/pathfinder-monster-core-2`).find((doc) => doc.collection === "actors" && (doc.items ?? []).some((item) => item.name === "Consume Fear"));
     const plan = compileMonsterAbility(dragonDoc.items.find((item) => item.name === "Consume Fear"), { actor: dragonDoc });
@@ -1792,7 +1793,7 @@ test("Shake It Off: the first harmful condition an enemy gives it, negated with 
 });
 
 test("Wicked Bite: both ways ready after the jaws hit, the planner weighing each (2026-10-11, B78)", { skip }, async () => {
-    const { readDocuments } = await import("../../PF2e AUTOMATIC ABILITY RESOLUTION/tools/leveldb.mjs");
+    const { readDocuments } = await import(siblingHref("ability", "tools/leveldb.mjs"));
     const { compileMonsterAbility } = await import(ABILITIES);
     const doc = readDocuments(`${PACKS}/pathfinder-monster-core-2`).find((entry) => entry.collection === "actors" && entry.name === "Urdefhan Tormentor");
     const plan = compileMonsterAbility(doc.items.find((item) => item.name === "Wicked Bite"), { actor: doc });

@@ -12,15 +12,13 @@ import { SIM_WHY } from "./sim-why.mjs";
 import fs from "node:fs";
 import { createHash } from "node:crypto";
 
-const SIBLING = (names) => {
-    for (const name of names) {
-        const url = new URL(`../../../${name}/`, import.meta.url);
-        if (fs.existsSync(url)) return url;
-    }
-    return null;
-};
-const FEAT_ROOT = process.env.FEAT_MODULE ? new URL(`file://${process.env.FEAT_MODULE.replace(/\/?$/, "/")}`) : SIBLING(["pf2e-automatic-feat-resolution", "PF2e AUTOMATIC FEAT RESOLUTION"]);
-if (!FEAT_ROOT) throw new Error("The feat module's repository wasn't found beside the simulator's (pf2e-automatic-feat-resolution); set FEAT_MODULE to its folder.");
+import { pathToFileURL } from "node:url";
+import { requireSibling, siblingRoot } from "./siblings.mjs";
+// (Each module's folder: FEAT_MODULE, ITEM_MODULE, KINETICIST_MODULE … if set, else beside the simulator's — siblings.mjs. As URLs ending in "/".)
+const rootURL = (root) => (root ? new URL(`${pathToFileURL(root).href.replace(/\/?$/, "/")}`) : null);
+const SIBLING_KIND = { "pf2e-automatic-kineticist-resolution": "kineticist", "pf2e-automatic-item-resolution": "item", "pf2e-automatic-feat-resolution": "feat" };
+const SIBLING = (names) => rootURL(siblingRoot(SIBLING_KIND[names[0]]));
+const FEAT_ROOT = rootURL(requireSibling("feat"));
 const ITEM_ROOT = SIBLING(["pf2e-automatic-item-resolution", "PF2e AUTOMATIC ITEM RESOLUTION"]);
 
 const { readDocuments, basicActions, PACK_ROOT, summonReserves } = await import("./pack-creatures.mjs");

@@ -81,6 +81,7 @@ The design is in [docs/spec.md](docs/spec.md) and the vocabulary in [CONTEXT.md]
 ## Development
 
 - `node --test` runs the engine, rules, benchmark and adapter tests.
+- The tools and tests find the other modules' repositories beside this one, under their repository names or their old ones (`PF2e AUTOMATIC SPELL RESOLUTION`). To use other checkouts, set `SPELL_MODULE`, `ABILITY_MODULE`, `ITEM_MODULE`, `FEAT_MODULE` or `KINETICIST_MODULE` to their folders (`tools/lib/siblings.mjs`). A folder you name has to exist. An optional module that's missing is left out, but one that's there and fails to load stops the run. The feat tools and `test/feat-triggers.test.js` need the feat module.
 - `src/engine/` is pure JavaScript with no Foundry dependency. It runs on a pool of Web Workers in Foundry (each batch split across them, the same report as one thread) and in Node for tests.
 - `scripts/` is the Foundry layer:
   - `snapshot.js` is the only file that reads PF2e documents (`map.js` reads the scene's Regions and tracks rounds held; `hazards.js` reads hazard actors; `escalation-tracking.js` notes when rules fire in play)

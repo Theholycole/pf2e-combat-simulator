@@ -9,9 +9,8 @@ import { alchemistNumbers, bestTypes, describeItem, familyOf, isAlchemicalConsum
 
 const { readDocuments, PACK_ROOT } = await import("./pack-creatures.mjs");
 const { bombRider, itemEntry } = await import("../../src/adapter/items.js");
-const I = decodeURIComponent(new URL("../../../PF2e AUTOMATIC ITEM RESOLUTION", import.meta.url).pathname);
-const I2 = decodeURIComponent(new URL("../../../pf2e-automatic-item-resolution", import.meta.url).pathname);
-const load = async (path) => (await import(`${I}/${path}`).catch(() => import(`${I2}/${path}`)).catch(() => null));
+const { optionalSibling } = await import("./siblings.mjs");
+const load = (file) => optionalSibling("item", file);
 const itemCompiler = await load("src/compiler/index.js");
 const bombCompiler = await load("src/compiler/bombs.js");
 

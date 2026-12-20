@@ -1,9 +1,10 @@
 // Spells for the bestiary tools: a creature's own spellcasting compiled by the spell module (read only) into the simulator's spell
 // entries, and PF2e's spells by name for the benchmark party's spellbooks. Shared by bestiary-casters.mjs and deadliest.mjs.
 const fs = await import("node:fs");
-const W = decodeURIComponent(new URL("../../../PF2e AUTOMATIC SPELL RESOLUTION", import.meta.url).pathname);
-const { compileAbility } = await import(`${W}/src/compiler/index.js`);
-const { readDocuments } = await import(new URL("../../../PF2e AUTOMATIC ABILITY RESOLUTION/tools/leveldb.mjs", import.meta.url).href);
+const { requireSibling, siblingURL } = await import("./siblings.mjs");
+const W = requireSibling("spell");
+const { compileAbility } = await import(siblingURL("spell", "src/compiler/index.js"));
+const { readDocuments } = await import(siblingURL("ability", "tools/leveldb.mjs"));
 const { effectModel, looseRetaliation, resolveAuraGrants, withSpellText } = await import("../../src/engine/effects.js");
 const { isStaffItem, itemCasts, SPELL_ITEMS, staffCharges, staffSpellList } = await import("../../src/adapter/items.js");
 const { maneuverWays, withReading } = await import("../../src/engine/readings.js");

@@ -1,9 +1,10 @@
 // The bestiary creatures as the simulator's combatants, read from PF2e's packs (and Battlezoo's): their stat blocks, the abilities the
 // ability module compiles, the basic actions they're trained for, and their summons' creatures as reserves. Shared by the bestiary
 // tools (bestiary-abilities.mjs, deadliest.mjs).
-const { readDocuments } = await import(new URL("../../../PF2e AUTOMATIC ABILITY RESOLUTION/tools/leveldb.mjs", import.meta.url).href);
-const { compileBasicActions, compileMonsterAbility } = await import(new URL("../../../PF2e AUTOMATIC ABILITY RESOLUTION/src/compiler/index.js", import.meta.url).href);
-const { initiativeSkills } = await import(new URL("../../../PF2e AUTOMATIC ABILITY RESOLUTION/src/compiler/initiative.js", import.meta.url).href);
+const { siblingURL } = await import("./siblings.mjs");
+const { readDocuments } = await import(siblingURL("ability", "tools/leveldb.mjs"));
+const { compileBasicActions, compileMonsterAbility } = await import(siblingURL("ability", "src/compiler/index.js"));
+const { initiativeSkills } = await import(siblingURL("ability", "src/compiler/initiative.js"));
 const { zoneSpell } = await import("../../src/engine/zones.js");
 const { parseReadableDamage, randomDamageRows } = await import("../../src/adapter/formula.js");
 const { addBuiltin, PLAYED_REQUIRES, predicateOptions, shareRecharges } = await import("../../src/engine/abilities.js");
