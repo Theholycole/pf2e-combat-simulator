@@ -58,12 +58,13 @@ export function renderSummary(report) {
     let [tone, text] = verdict(report.winRate);
     if (status.verdictless) [tone, text] = ["unknown", `Unresolved: ${status.counts} — too few fights ended for a verdict.`];
     else if (unresolved) text += ` (${unresolved} of ${report.runs} fights didn't end; counted as not won.)`;
+    // (Batch 12: no win range when no verdict — fights that didn't end say nothing about the odds.)
     const [low, high] = report.winInterval;
     const threat = report.threat ? `<span class="sim-threat threat-${report.threat.key}" title="PF2e's encounter rating: ${report.threat.xp} XP for ${report.threat.partySize} PCs of level ${report.threat.partyLevel}">PF2e: ${escape(report.threat.label)} (${report.threat.xp} XP)</span>` : "";
     return `
     <div class="sim-headline tone-${tone}">
         <div class="big">${status.verdictless ? "?" : pct(report.winRate)}</div>
-        <div><strong>${status.verdictless ? "Unresolved" : "Party wins"}</strong> ${threat} <span class="muted">(95% range ${pct(low)}–${pct(high)}, ${report.runs} fights)</span><br>${escape(text)}</div>
+        <div><strong>${status.verdictless ? "Unresolved" : "Party wins"}</strong> ${threat} <span class="muted">(${status.verdictless ? "" : `95% range ${pct(low)}–${pct(high)}, `}${report.runs} fights)</span><br>${escape(text)}</div>
     </div>
     ${renderReliability(report.reliability)}
     <div class="sim-stats">
