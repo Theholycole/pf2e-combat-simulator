@@ -38,7 +38,7 @@ export class SimulatorApp extends ApplicationV2 {
         classes: ["pf2e-combat-sim"],
         tag: "div",
         window: { title: "Combat Simulator", resizable: true, icon: "fa-solid fa-dice-d20" },
-        position: { width: 860, height: 760 },
+        position: { width: 1040, height: 760 },
         actions: {
             run: SimulatorApp.#onRun,
             compare: SimulatorApp.#onCompare,
@@ -146,7 +146,7 @@ export class SimulatorApp extends ApplicationV2 {
         const rows = this.rows.map((row) => `
             <tr data-id="${escape(row.id)}">
                 <td><input type="checkbox" name="include" ${row.include ? "checked" : ""}></td>
-                <td class="name">${escape(row.name)} <span class="muted">L${row.level}${row.kind === "pc" ? " PC" : ""}</span>${row.gaps ? ` <span class="gap-badge" title="Abilities the simulator can't use yet">${row.gaps} gaps</span>` : ""}</td>
+                <td class="name">${escape(row.name)} <span class="muted">L${row.level}${row.kind === "pc" ? " PC" : ""}</span>${row.gaps ? ` <span class="gap-badge" title="Abilities the simulator can't use yet">${row.gaps} gap${row.gaps === 1 ? "" : "s"}</span>` : ""}</td>
                 <td><select name="side">${option("party", "Party", row.side)}${option("foes", "Foes", row.side)}</select></td>
                 <td><select name="role">${roleOptions(row.role)}</select></td>
                 <td>${row.kind === "pc" ? "—" : `<select name="template">${templateOptions(row.template)}</select>`}</td>
@@ -180,10 +180,12 @@ export class SimulatorApp extends ApplicationV2 {
         return `
         <form class="sim-setup" autocomplete="off">
             <p class="muted">${escape(this.#sourceLabel())}. Nothing on the canvas changes: fights are played in memory.</p>
+            <div class="sim-roster" role="region" aria-label="Combatant settings" tabindex="0">
             <table class="sim-combatants">
                 <thead><tr><th></th><th>Creature</th><th>Side</th><th>Role</th><th>Morale</th><th>Boss</th><th>Leader</th><th>Acts</th><th>Arrives rd</th><th>From</th><th title="An alarm-raiser for the escalation rules">Alarm</th><th title="PF2e's Elite or Weak adjustment, for this run only">Adjust</th></tr></thead>
                 <tbody>${rows}</tbody>
             </table>
+            </div>
             <fieldset><legend>Encounter</legend>
                 <label>Ambush <select name="ambush">${option("", "None", setup.ambush ?? "")}${option("party", "Party ambushes", setup.ambush)}${option("foes", "Foes ambush", setup.ambush)}</select></label>
                 <label>Party cover <select name="cover.party">${option(0, "None", setup.cover?.party ?? 0)}${option(2, "Standard", setup.cover?.party)}${option(4, "Greater", setup.cover?.party)}</select></label>

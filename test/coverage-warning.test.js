@@ -23,6 +23,9 @@ test("the full report with several creatures shows it once, the gap count untouc
     const gaps = [{ kind: "spell", name: "Detect Magic", actors: ["Ezren"] }];
     const html = renderReport(report(gaps), { warnings: coverageWarnings(modules(false)) });
     assert.equal(count(html), 1);
+    assert.match(html, /Open “Not simulated yet”/);
+    assert.doesNotMatch(html, /healing and class features aren't simulated/);
+    assert.doesNotMatch(renderReport(report([])), /Open “Not simulated yet”|See gaps/);
     assert.match(html, /Not simulated yet \(1\)/);
     assert.equal(count(renderCoverage([ABILITY_OFF_WARNING, ABILITY_OFF_WARNING])), 1);
     assert.equal(count(renderReport(report(gaps), { warnings: coverageWarnings(modules(true)) })), 0);

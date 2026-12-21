@@ -98,7 +98,7 @@ export function renderReport(report, { warnings = [] } = {}) {
     ${report.sampleLog ? `<details class="sim-log"><summary>Sample fight</summary>
         <div class="sim-log-tools"><button type="button" data-action="copySampleLog" title="Copy the sample fight as plain text, to share it"><i class="fa-solid fa-copy"></i> Copy</button></div>
         <pre class="sim-copyable">${escape(report.sampleLog.join("\n"))}</pre></details>` : ""}
-    <p class="muted">Simulated in ${Math.round(report.elapsedMs ?? 0)} ms. Spells are cast where the resolution core can resolve them (saves and spell attacks so far); healing and class features aren't simulated yet. See gaps.</p>`;
+    <p class="muted">Simulated in ${Math.round(report.elapsedMs ?? 0)} ms.${report.gaps?.length ? ' Open “Not simulated yet” to see which abilities were left out.' : ""}</p>`;
 }
 
 export function renderGaps(gaps) {
