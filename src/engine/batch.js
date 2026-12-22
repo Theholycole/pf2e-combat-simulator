@@ -31,15 +31,17 @@ const prepareFor = (snapshot, options) => prepareSnapshot(options.adjust?.length
 
 // The fights of a batch numbered from to to - 1 (each one's dice come from the batch's seed and its number alone, so
 // slices run apart, in Foundry's workers, give the same fights). onProgress(done, count) counts this slice's.
-export function runFights(snapshot, { runs = 500, seed = 1, options = {}, logSample = true, onProgress = null, timeBudgetMs = null, minRuns = 50, from = 0, to = runs } = {}) {
+// (Re-review 12-22: step — every step-th fight from from, so timed workers interleave and the kept prefix 0…n−1 loses little.)
+export function runFights(snapshot, { runs = 500, seed = 1, options = {}, logSample = true, onProgress = null, timeBudgetMs = null, minRuns = 50, from = 0, to = runs, step = 1 } = {}) {
     const prepared = prepareFor(snapshot, options);
     const runOptions = { ...options, moraleRules: options.moraleRules ?? mergeMoraleRules(prepared.moraleRules) };
     const results = [];
     const started = Date.now();
-    const count = to - from;
-    for (let index = from; index < to; index++) {
+    const stride = Math.max(1, Math.floor(step) || 1);
+    const count = Math.max(0, Math.ceil((to - from) / stride));
+    for (let index = from; index < to; index += stride) {
         results.push({ ...simulate(prepared, runOptions, runSeed(seed, index), { log: logSample && index === 0 }), index });
-        const done = index - from + 1;
+        const done = results.length;
         if (onProgress && (done % 25 === 0 || done === count)) onProgress(done, count);
         if (timeBudgetMs && done >= minRuns && Date.now() - started > timeBudgetMs) break;
     }

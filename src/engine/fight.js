@@ -1409,10 +1409,11 @@ function actOn(state, c, action) {
             const byStrike = action.rider && spell?.plan?.resolution?.check?.statistic === "strike" && Number.isFinite(rider?.degree);
             // (2026-11-06, Defensive Recovery and Martyr: a cleric's spellshape on a single-target Heal or Harm — the action before it, taken
             // whenever it has one left; +2 status to AC and saves for a round, or its own Hit Points, 1d8 a rank, given to the ally too.)
-            const shapes = action.healShape && !disrupted ? c.healShapes ?? [] : [];
-            const healed = shapes.length ? state.byId.get(action.targetIds?.[0]) : null;
+            // (Re-review 12-22: Defensive Recovery's "targeting one creature" includes the cleric; the others' an ally.)
+            const healed = action.healShape && !disrupted ? state.byId.get(action.targetIds?.[0]) : null;
+            const shapes = action.healShape && !disrupted ? (c.healShapes ?? []).filter((shape) => healed !== c || shape.kind === "defensive") : [];
             const hpBefore = healed?.hp.value ?? 0;
-            if (healed && healed !== c && healed.side === c.side) {
+            if (healed && shapes.length && healed.side === c.side) {
                 state.log?.push(`  ${c.name} uses ${shapes.map((shape) => shape.name).join(" and ")}`);
             }
             // (2026-11-06, Ki Cutting Sight: a Perception check against the target's Fortitude DC; a success marks it — the monk's next
@@ -1596,7 +1597,7 @@ function actOn(state, c, action) {
                     state.log?.push(`  ${c.name} gains ${gained} temporary Hit Points (Vampiric Spell)`);
                 }
             }
-            if (healed && healed !== c && healed.side === c.side && isActive(healed)) {
+            if (healed && shapes.length && healed.side === c.side && isActive(healed)) {
                 for (const shape of shapes) {
                     if (shape.kind === "defensive" && healed.hp.value > hpBefore) {
                         applyEffect(state, healed, { name: shape.name, rounds: 1, modifiers: [{ on: "ac", type: "status", value: 2 }, { on: "saving-throw", type: "status", value: 2 }], tempHp: 0, fastHealing: 0, resistances: [], weaknesses: [], immunities: [], conditions: [], unsupported: [], situational: 0 }, c, { applyCondition, key: `shape:${shape.name}` });

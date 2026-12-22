@@ -1241,7 +1241,9 @@ function strikeOnce(state, attacker, target, strike, { reaction = false, trigger
     if (critical && attacker.momentum && !attacker.suppressMomentum) rechargeOnCritical(state, attacker);
     // Grab, Knockdown and Push follow a hit (free ones at once, the others as the next action).
     // (2026-12-20, Astra's full review 9: a Strike's automatic riders — Death Strike, Energy Drain — go off on a reaction's hit and on a
-    // hit that drops the target too; only follow-ups that take an action of the turn need an ordinary Strike and a target still up.)
+    // hit that drops the target too; only follow-ups that take an action of the turn need an ordinary Strike and a target still up.
+    // Re-review 12-22: free-action riders — Improved Grab, Knockdown, Push, Pull — go off on a reaction's hit but need the target up; see
+    // triggerRiders.)
     if (target.status !== DEAD && target.status !== FLED) state.onStrikeHit?.(attacker, target, strike, degree, { reaction: Boolean(reaction), active: isActive(target), damaged: dealt + Math.max(0, tempBefore - Math.max(0, target.hp?.temp ?? 0)) });
     // Blood Frenzy, Hungry Rage (B65): bleed damage it deals to a living creature, its named Strike's damage on one.
     if (dealt > 0 && isActive(attacker) && !["undead", "construct"].some((trait) => (target.traits ?? []).includes(trait))) {

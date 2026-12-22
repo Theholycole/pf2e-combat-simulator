@@ -414,7 +414,8 @@ body.theme-dark .pf2e-combat-sim:not(.theme-light), .pf2e-combat-sim.theme-dark 
 .pcs-danger-run-body { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.25rem 0.5rem; }
 .pcs-danger-run-body p { margin: 0; }
 .pcs-run-note { font-size: var(--font-size-12, 12px); opacity: 0.8; }
-.pcs-run-warning { color: var(--color-level-warning, #c0602b); }
+/* (Re-review 12-22: the theme's risky tone — dark amber on a light window, light amber on a dark one —, readable on both; Foundry's warning orange was about 1.8:1 on light.) */
+.pcs-run-warning { color: var(--sim-risky, #774000); }
 .pcs-run-fights { display: flex; align-items: center; gap: 0.5rem; }
 .pcs-run-fights input { width: 5em; }
 .pcs-run-packs-head { display: flex; align-items: center; gap: 0.5rem; }

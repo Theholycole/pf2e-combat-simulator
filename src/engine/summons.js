@@ -14,6 +14,7 @@
 
 import { ACTIVE, DEAD, PENDING } from "./combatant.js";
 import { removeFromSpace } from "./space.js";
+import { canReact, spendReaction } from "./abilities.js";
 
 // (A summon used once a day or once an hour is used once a fight; any other at most twice.)
 const ONCE = /\bOnce (?:a|an|per) (?:day|hour)\b/i;
@@ -180,7 +181,7 @@ export function activateSummons(state, maker, entry, { reaction = false } = {}) 
             state.order.splice(after < 0 ? state.order.length : following < 0 ? state.order.length : after + 1 + following, 0, c.id);
         }
     }
-    if (reaction) maker.reactionUsed = true;
+    if (reaction) spendReaction(maker, entry.name);
     state.stats.summons = (state.stats.summons ?? 0) + coming.length;
     state.log?.push(`  ${maker.name} uses ${entry.name}: ${coming.map((c) => c.name).join(", ")} ${coming.length === 1 ? "comes" : "come"}${entry.initiative === "roll" ? " and roll initiative" : ""}`);
     return coming;
@@ -232,18 +233,21 @@ export function summonerFalls(state, maker) {
 }
 
 // A summon set off by its maker's death (Final Spite's horn, the cobbled bruiser's swarm), as a reaction.
+// (Re-review 12-22: only when it could react — not Delaying, not locked out of reactions, a reaction or one kept for it left —, as any
+// reaction is; at its death, its being down aside.)
+const canReactAtDeath = (maker, name) => canReact({ ...maker, status: "active", cond: { ...(maker.cond ?? {}), unconscious: false } }, name);
 export function summonsOnDeath(state, maker) {
     for (const entry of maker.summons ?? []) {
-        if (entry.trigger?.event !== "death" || maker.reactionUsed || !canSummon(state, maker, entry)) continue;
+        if (entry.trigger?.event !== "death" || !canReactAtDeath(maker, entry.name) || !canSummon(state, maker, entry)) continue;
         activateSummons(state, maker, entry, { reaction: true });
     }
 }
 
 // A summon set off by damage on it (a sycophant split off by 25 or more), as a reaction.
 export function summonsOnDamage(state, maker, amount) {
-    if (maker.status !== ACTIVE || maker.reactionUsed) return;
+    if (maker.status !== ACTIVE) return;
     for (const entry of maker.summons ?? []) {
-        if (entry.trigger?.event !== "damaged" || amount < (entry.trigger.min ?? 0) || !canSummon(state, maker, entry)) continue;
+        if (entry.trigger?.event !== "damaged" || amount < (entry.trigger.min ?? 0) || !canReact(maker, entry.name) || !canSummon(state, maker, entry)) continue;
         activateSummons(state, maker, entry, { reaction: true });
         return;
     }

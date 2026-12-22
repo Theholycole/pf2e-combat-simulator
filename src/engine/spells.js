@@ -4038,7 +4038,10 @@ export function triggerRiders(state, attacker, target, strike, degree = SUCCESS,
         if (trigger.damaging && damaged != null && !(damaged > 0)) continue;
         // (Its results by the Strike's degree, "Enfeebled 1 (or Enfeebled 2 on a critical hit)": that degree, B66.)
         const byStrike = spell.plan?.resolution?.check?.statistic === "strike";
-        // (At a creature the hit just dropped too — B316's evenDown.)
+        // (At a creature the hit just dropped too — B316's evenDown — for an automatic rider: Death Strike, Energy Drain, an affliction.
+        // Re-review 12-22: a free action off the hit — Improved Grab, Knockdown, Push or Pull — only at a creature still up; off a reaction
+        // Strike's hit too, a free action its trigger allows.)
+        if (trigger.cost === "free" && !isActive(target) && ["grab", "knockdown", "push", "pull"].includes(trigger.attackEffect)) continue;
         if (trigger.cost === "free") castSpell(state, attacker, index, [target.id], undefined, { ...(byStrike ? { forcedDegree: degree } : {}), ...(isActive(target) ? {} : { evenDown: true }) });
         else if (nextAction) attacker.riderReady = { index, targetId: target.id };
     }

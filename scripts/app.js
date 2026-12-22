@@ -142,22 +142,23 @@ export class SimulatorApp extends ApplicationV2 {
         const objective = setup.objective ?? {};
         const roleOptions = (value) => [option("", "Auto", value), ...Object.keys(ROLE_PROFILES).map((role) => option(role, role[0].toUpperCase() + role.slice(1), value))].join("");
         const templateOptions = (value) => [option("", "Auto", value), ...Object.entries(MORALE_RULES.templates).map(([key, entry]) => option(key, entry.label, value))].join("");
-        const triState = (name, value) => `<select name="${name}">${option("", "Auto", value)}${option("true", "Yes", value)}${option("false", "No", value)}</select>`;
-        const rows = this.rows.map((row) => `
+        const triState = (name, value, label = name) => `<select name="${name}" aria-label="${escape(label)}">${option("", "Auto", value)}${option("true", "Yes", value)}${option("false", "No", value)}</select>`;
+        // (Re-review 12-22: each control named for its creature and column, for a screen reader — the table's headers alone don't reach it.)
+        const rows = this.rows.map((row) => { const named = (what) => `aria-label="${escape(row.name)}: ${what}"`; return `
             <tr data-id="${escape(row.id)}">
-                <td><input type="checkbox" name="include" ${row.include ? "checked" : ""}></td>
+                <td><input type="checkbox" name="include" ${named("include in the run")} ${row.include ? "checked" : ""}></td>
                 <td class="name">${escape(row.name)} <span class="muted">L${row.level}${row.kind === "pc" ? " PC" : ""}</span>${row.gaps ? ` <span class="gap-badge" title="Abilities the simulator can't use yet">${row.gaps} gap${row.gaps === 1 ? "" : "s"}</span>` : ""}</td>
-                <td><select name="side">${option("party", "Party", row.side)}${option("foes", "Foes", row.side)}</select></td>
-                <td><select name="role">${roleOptions(row.role)}</select></td>
-                <td>${row.kind === "pc" ? "—" : `<select name="template">${templateOptions(row.template)}</select>`}</td>
-                <td>${row.kind === "pc" ? "—" : triState("boss", row.boss)}</td>
-                <td>${row.kind === "pc" ? "—" : triState("leader", row.leader)}</td>
-                <td><input type="checkbox" name="acts" ${row.acts ? "checked" : ""}></td>
-                <td><input type="number" name="arrivesRound" min="0" value="${escape(row.arrivesRound)}" placeholder="—"></td>
-                <td><select name="arrivesBand">${option("near", "Near", row.arrivesBand)}${option("far", "Far", row.arrivesBand)}</select></td>
-                <td>${row.side === "foes" && row.kind !== "pc" && row.kind !== "hazard" ? `<select name="alarm" title="Raises the alarm: at a gong (1 action there), or by running off the battlefield">${option("", "—", row.alarm)}${option("gong", "Gong", row.alarm)}${option("runner", "Runner", row.alarm)}</select>` : "—"}</td>
-                <td>${row.kind === "pc" ? "—" : `<select name="adjust">${option("", "—", row.adjust)}${option("weak", "Weak", row.adjust)}${option("elite", "Elite", row.adjust)}</select>`}</td>
-            </tr>`).join("");
+                <td><select name="side" ${named("side")}>${option("party", "Party", row.side)}${option("foes", "Foes", row.side)}</select></td>
+                <td><select name="role" ${named("role")}>${roleOptions(row.role)}</select></td>
+                <td>${row.kind === "pc" ? "—" : `<select name="template" ${named("morale")}>${templateOptions(row.template)}</select>`}</td>
+                <td>${row.kind === "pc" ? "—" : triState("boss", row.boss, `${row.name}: boss`)}</td>
+                <td>${row.kind === "pc" ? "—" : triState("leader", row.leader, `${row.name}: leader`)}</td>
+                <td><input type="checkbox" name="acts" ${named("acts")} ${row.acts ? "checked" : ""}></td>
+                <td><input type="number" name="arrivesRound" ${named("arrives on round")} min="0" value="${escape(row.arrivesRound)}" placeholder="—"></td>
+                <td><select name="arrivesBand" ${named("arrives from")}>${option("near", "Near", row.arrivesBand)}${option("far", "Far", row.arrivesBand)}</select></td>
+                <td>${row.side === "foes" && row.kind !== "pc" && row.kind !== "hazard" ? `<select name="alarm" ${named("alarm")} title="Raises the alarm: at a gong (1 action there), or by running off the battlefield">${option("", "—", row.alarm)}${option("gong", "Gong", row.alarm)}${option("runner", "Runner", row.alarm)}</select>` : "—"}</td>
+                <td>${row.kind === "pc" ? "—" : `<select name="adjust" ${named("adjustment")}>${option("", "—", row.adjust)}${option("weak", "Weak", row.adjust)}${option("elite", "Elite", row.adjust)}</select>`}</td>
+            </tr>`; }).join("");
         const partyOptions = this.rows.filter((row) => row.side === "party").map((row) => option(row.id, row.name, objective.protectId)).join("");
         const foeOptions = this.rows.filter((row) => row.side === "foes").map((row) => option(row.id, row.name, objective.targetId)).join("");
         let objectiveFields = "";

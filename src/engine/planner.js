@@ -1536,7 +1536,7 @@ function expandSpells(env) {
                 }
                 // (2026-11-06, Defensive Recovery and Martyr: the spellshape's action before a single-target Heal or Harm on an ally — worth
                 // 40% more of the healing (Martyr's own Hit Points, 80%), taken whenever an action is left for it.)
-                const shaped = c.healShapes?.length && !(c.healShapes.every((shape) => shape.kind === "cleansing") && set.targets[0] && set.targets[0].hp.max - set.targets[0].hp.value < set.targets[0].hp.max / 2) && ["Heal", "Harm"].includes(spell.name) && info.actions <= 2 && set.targets.length === 1 && set.targets[0] !== c && set.targets[0].side === c.side;
+                const shaped = c.healShapes?.length && !(c.healShapes.every((shape) => shape.kind === "cleansing") && set.targets[0] && set.targets[0].hp.max - set.targets[0].hp.value < set.targets[0].hp.max / 2) && ["Heal", "Harm"].includes(spell.name) && info.actions <= 2 && set.targets.length === 1 && (set.targets[0] !== c || c.healShapes.some((shape) => shape.kind === "defensive")) && set.targets[0].side === c.side;
                 if (shaped && info.actions + extra + 1 <= remaining) {
                     const next = child(node, { type: "cast", spellIndex: index, targetIds: [set.targets[0].id], actions, healShape: true, ...tricks, ...(rider ? { rider: true } : {}) }, info.actions + extra + 1, ctx.profile.aggression * gain * (c.healShapes.some((shape) => shape.kind === "martyr") ? 1.8 : 1.4), { attack: info.attack, damage, cast: [index, "shaped"], images });
                     if (info.manipulate && inAnyMelee) next.value -= ctx.aooLoss(node.pos, next);

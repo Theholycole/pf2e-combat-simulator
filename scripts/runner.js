@@ -86,7 +86,10 @@ async function batchOnWorkers(snapshot, { runs = 500, seed = 1, options = {}, lo
         const floor = Math.min(runs, Math.max(1, minRuns));
         const first = await Promise.all(sliced(0, floor).map(([from, to]) => runSlice(snapshot, { runs, seed, options, logSample, from, to, timeBudgetMs: null, minRuns: to - from }, progress.slice())));
         const left = Math.max(0, timeBudgetMs - (Date.now() - started));
-        const rest = floor < runs && left > 0 ? await Promise.all(sliced(floor, runs).map(([from, to]) => runSlice(snapshot, { runs, seed, options, logSample: false, from, to, timeBudgetMs: left, minRuns: 0 }, progress.slice()))) : [];
+        // (Re-review 12-22: the rest interleaved — worker k runs floor+k, floor+k+n, … — so when time runs out each has done the fights next in
+        // line, and the kept prefix 0…n−1 isn't cut at the first worker's block, throwing away the others'.)
+        const strides = Math.min(POOL_SIZE, runs - floor);
+        const rest = floor < runs && left > 0 ? await Promise.all(Array.from({ length: strides }, (_, k) => runSlice(snapshot, { runs, seed, options, logSample: false, from: floor + k, to: runs, step: strides, timeBudgetMs: left, minRuns: 0 }, progress.slice()))) : [];
         results = consecutivePrefix([...first.flat(), ...rest.flat()]);
     } else {
         const parts = await Promise.all(sliced(0, runs).map(([from, to]) => runSlice(snapshot, { runs, seed, options, logSample, from, to, timeBudgetMs, minRuns: Math.ceil((minRuns * (to - from)) / runs) }, progress.slice())));

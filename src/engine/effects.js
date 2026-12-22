@@ -667,12 +667,56 @@ export function aspectPredicate(predicate, options) {
     };
     return [].concat(predicate ?? []).every(term);
 }
+// (Re-review 12-22: read by a small arithmetic parser — numbers, @variables, + − × ÷, brackets and floor/ceil/max/min/round/abs —, not run as
+// code: the text comes from item data, and the old character filter still let Math.constructor through.)
+const ASPECT_FUNCTIONS = { floor: Math.floor, ceil: Math.ceil, max: Math.max, min: Math.min, round: Math.round, abs: Math.abs };
+function evaluateArithmetic(text, vars) {
+    const tokens = String(text).match(/@\w+|\d+(?:\.\d+)?|[a-z]+|[-+*/(),]|\S/gi) ?? [];
+    let at = 0;
+    const peek = () => tokens[at];
+    const take = (expected) => {
+        const token = tokens[at++];
+        if (expected !== undefined && token !== expected) throw new Error("bad formula");
+        return token;
+    };
+    const primary = () => {
+        const token = take();
+        if (token === undefined) throw new Error("bad formula");
+        if (token === "-") return -primary();
+        if (token === "+") return primary();
+        if (token === "(") { const value = sum(); take(")"); return value; }
+        if (/^\d/.test(token)) return Number(token);
+        if (token.startsWith("@")) {
+            const value = vars?.[token.slice(1)];
+            if (!Number.isFinite(value)) throw new Error("unknown variable");
+            return value;
+        }
+        const fn = Object.hasOwn(ASPECT_FUNCTIONS, token.toLowerCase()) ? ASPECT_FUNCTIONS[token.toLowerCase()] : null;
+        if (!fn) throw new Error("bad formula");
+        take("(");
+        const args = [sum()];
+        while (peek() === ",") { take(","); args.push(sum()); }
+        take(")");
+        return fn(...args);
+    };
+    const product = () => {
+        let value = primary();
+        while (peek() === "*" || peek() === "/") value = take() === "*" ? value * primary() : value / primary();
+        return value;
+    };
+    const sum = () => {
+        let value = product();
+        while (peek() === "+" || peek() === "-") value = take() === "+" ? value + product() : value - product();
+        return value;
+    };
+    const value = sum();
+    if (at !== tokens.length) throw new Error("bad formula");
+    return value;
+}
 export function aspectFormula(text, vars, fallback = 0) {
     if (typeof text === "number") return text;
     if (text === undefined || text === null || text === "") return fallback;
-    const expression = String(text).replace(/@(\w+)/g, (match, name) => (Number.isFinite(vars[name]) ? `(${vars[name]})` : "NaN")).replace(/\b(floor|ceil|max|min|round|abs)\(/g, "Math.$1(");
-    if (!/^[\d\s+\-*/().,Mathflorceiaxnudbs]*$/.test(expression)) return fallback;
-    try { const value = Function(`"use strict"; return (${expression});`)(); return Number.isFinite(value) ? Math.round(value) : fallback; } catch { return fallback; }
+    try { const value = evaluateArithmetic(text, vars); return Number.isFinite(value) ? Math.round(value) : fallback; } catch { return fallback; }
 }
 function aspectFormsFromBase(rule, rank, rules = []) {
     const tier = rank >= 10 ? 3 : rank >= 7 ? 2 : rank >= 3 ? 1 : 0;
